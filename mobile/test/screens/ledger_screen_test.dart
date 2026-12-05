@@ -170,6 +170,9 @@ void main() {
     expect(shown(find.byKey(const Key('netAsset'))), 'Rp ••••••');
     expect(find.text(maskMoney('USD', 'id')), findsOneWidget);
     expect(find.textContaining('2.000.000'), findsNothing);
+    // The transaction amount is masked too.
+    expect(find.textContaining('25.000'), findsNothing);
+    expect(find.text('-Rp ••••••').evaluate().length + find.text('Rp ••••••').evaluate().length, greaterThan(0));
 
     await tester.tap(find.byKey(const Key('toggleBalance')));
     await tester.pump();

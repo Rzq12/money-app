@@ -223,6 +223,11 @@ export function formatMoney(n, currency = 'IDR', lang = 'id', opts = {}) {
   } catch { return v === 0 ? '$0' : `$${v.toFixed(2)}`; }
 }
 
+// An amount kept out of sight: the currency symbol stays, the digits become dots ("Rp ••••••").
+export function maskMoney(currency = 'IDR', lang = 'id') {
+  return formatMoney(0, currency, lang).replace('0', '••••••');
+}
+
 // First day of the week from the locale, like Calendar.getFirstDayOfWeek() in
 // TodayWidgetMediumProvider.d(long). Returns 0 = Sunday … 6 = Saturday.
 export function firstDayOfWeek(lang) {

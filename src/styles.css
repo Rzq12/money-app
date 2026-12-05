@@ -785,3 +785,28 @@ label.bill { cursor: pointer; }
 .bill-badge { position: absolute; right: -4px; bottom: -4px; border-radius: 6px; box-shadow: 0 0 0 2px var(--surface); }
 .bill-badge .caticon { border-radius: 6px; }
 .icon-opt .caticon.brand { border-radius: var(--r-sm); }
+
+/* ---------- account cards (home + wallet) ---------- */
+.wallet-cards { margin: 4px 0 16px; }
+.wallet-sum { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 10px; }
+.wallet-sum a { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
+.wallet-sum span { font-size: 13px; line-height: 16px; color: var(--body); }
+.wallet-sum b { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.96px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wallet-big { display: flex; align-items: center; gap: 8px; }
+.wstack { position: relative; margin: 0 16px; transition: height .28s cubic-bezier(.2, .8, .2, 1); }
+.wcard { position: absolute; left: 0; right: 0; height: 148px; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 16px 18px; border-radius: 20px; text-align: left; font: inherit;
+  background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 75%, #000));
+  box-shadow: 0 -2px 12px rgb(0 0 0 / .18); transition: top .28s cubic-bezier(.2, .8, .2, 1), transform .15s; }
+.wcard:hover { transform: translateY(-2px); }
+.wcard:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.wcard-top { display: flex; align-items: baseline; gap: 12px; }
+.wcard-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; letter-spacing: -.34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wcard-bal { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wcard-foot { display: flex; align-items: center; gap: 10px; opacity: .88; font-size: 13px; }
+.wcard-foot .caticon { color: inherit; }
+.wcard-type { flex: 1; }
+.wcard-cur { letter-spacing: 1px; font-weight: 500; }
+.wstack-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 8px 16px 0; }
+.wstack.open + .wstack-toggle .ic { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .wstack, .wcard { transition: none; } }

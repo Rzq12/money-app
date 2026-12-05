@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dict } from './i18n.js';
-import { useStore, formatMoney, firstDayOfWeek, store } from './store.js';
+import { useStore, formatMoney, maskMoney, firstDayOfWeek, store } from './store.js';
 import { billBase, dayKeyOf } from './logic.js';
 
 // The period anchor of a screen that opens on "now". Until the user moves to another period it follows
@@ -91,11 +91,24 @@ export function useMoney() {
   const { settings } = useStore();
   return (n, opts) => formatMoney(n, settings.currency, settings.lang, opts);
 }
+// Like useMoney, but masked while the wallet's eye is closed (settings.hideBalance): the ledger's
+// totals and transaction amounts.
+export function useHidableMoney() {
+  const { settings } = useStore();
+  return (n, opts) => settings.hideBalance ? maskMoney(settings.currency, settings.lang) : formatMoney(n, settings.currency, settings.lang, opts);
+}
+// Balances in a given currency, masked the same way.
+export function useBalance() {
+  const { settings } = useStore();
+  return (n, currency = settings.currency) => settings.hideBalance ? maskMoney(currency, settings.lang) : formatMoney(n, currency, settings.lang);
+}
 
 // One drawn icon set: 24px grid, 1.5px stroke, round caps. Category emoji stay as user content.
 const ICONS = {
   ledger: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   analysis: <path d="M5 20v-8M12 20V5M19 20v-11M3 20h18" />,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3" /></>,
+  eyeOff: <><path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 5.4-1.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></>,
   wallet: <><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3" /><path d="M3 7.5V17a2.5 2.5 0 0 0 2.5 2.5H21V8H5.5A2.5 2.5 0 0 1 3 7.5Z" /><circle cx="16.5" cy="13.75" r=".9" fill="currentColor" /></>,
   more: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
   plus: <path d="M12 5v14M5 12h14" />,

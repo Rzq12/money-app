@@ -7,6 +7,11 @@ const nb = (s) => s.replace(/ /g, ' ');
 const T = (y, m, d, h = 12, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
 
 describe('formatMoney (MECHANICS #1, #2)', () => {
+  it('maskMoney keeps the symbol and hides the digits', async () => {
+    const { maskMoney } = await fresh();
+    expect(nb(maskMoney('IDR', 'id'))).toBe('Rp ••••••');
+    expect(maskMoney('USD', 'en')).toBe('$••••••');
+  });
   it('min 0, max 2 decimals', async () => {
     const { formatMoney } = await fresh();
     expect(nb(formatMoney(1234.5, 'IDR', 'id'))).toBe('Rp 1.234,5');
