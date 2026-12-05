@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { useStore, live, nameOf, firstDayOfWeek, formatMoney } from './store.js';
-import { useT, useMoney, useBase, useTween, useLiveAnchor, useSlideDir, CatIcon, brandSrc, Icon, PeriodNav, Segmented, periodRange, dayKey, Sheet, Empty, Progress } from './ui.jsx';
+import { useStore, live, nameOf, firstDayOfWeek } from './store.js';
+import { useT, useHidableMoney, useBalance, useBase, useTween, useLiveAnchor, useSlideDir, CatIcon, brandSrc, Icon, PeriodNav, Segmented, periodRange, dayKey, Sheet, Empty, Progress } from './ui.jsx';
 import { mainBudget, parseNumber } from './logic.js';
 import { AccountCards } from './Wallet.jsx';
 
@@ -10,7 +10,7 @@ export function billTitle(b, records, lang) {
 }
 
 export function BillRow({ b, onOpen }) {
-  const { records, settings } = useStore();
+  const { records, settings } = useStore(); const shown = useBalance();
   const lang = settings.lang;
   const c = b.type === 'transfer' ? { icon: <Icon name="swap" size={18} />, color: '#888888' } : records[b.categoryId] || { color: '#888888' };
   const acc = records[b.accountId];
@@ -30,7 +30,7 @@ export function BillRow({ b, onOpen }) {
       </span>
       {b.hasPhoto && <span className="chev"><Icon name="camera" size={16} /></span>}
       {/* shown in the account's own currency; totals convert to the main currency */}
-      <span className={`bill-amt ${b.type}`}>{b.type === 'expense' ? '-' : b.type === 'income' ? '+' : ''}{formatMoney(b.amount, acc?.currency || settings.currency, lang)}</span>
+      <span className={`bill-amt ${b.type}`}>{b.type === 'expense' ? '-' : b.type === 'income' ? '+' : ''}{shown(b.amount, acc?.currency || settings.currency)}</span>
     </button>
   );
 }
@@ -42,7 +42,7 @@ function sumOf(bills, base) {
 }
 
 export function DayList({ bills, onOpen, t }) {
-  const money = useMoney(); const base = useBase();
+  const money = useHidableMoney(); const base = useBase();
   const groups = useMemo(() => {
     const m = new Map();
     for (const b of [...bills].sort((a, b2) => b2.time - a.time)) {
@@ -90,7 +90,7 @@ export function weeklyPulse(bills, now = Date.now(), base = (b) => b.amount) {
 }
 
 function WeeklyPulse({ bills, t, lang }) {
-  const money = useMoney(); const base = useBase();
+  const money = useHidableMoney(); const base = useBase();
   const p = weeklyPulse(bills, Date.now(), base);
   const { W, H, pad, gap, bottom, minBar, radius } = PULSE;
   const max = Math.max(1, ...p.vals);
@@ -124,7 +124,7 @@ function WeeklyPulse({ bills, t, lang }) {
 }
 
 function Calendar({ anchor, bills, onOpen, onAddDay, t }) {
-  const money = useMoney(); const base = useBase();
+  const money = useHidableMoney(); const base = useBase();
   const { settings } = useStore();
   const [sel, setSel] = useState(null);
   const d0 = new Date(anchor); const y = d0.getFullYear(); const m = d0.getMonth();
@@ -172,7 +172,7 @@ function Calendar({ anchor, bills, onOpen, onAddDay, t }) {
 }
 
 export default function Ledger({ onOpenBill, onAddAt }) {
-  const t = useT(); const money = useMoney(); const base = useBase();
+  const t = useT(); const money = useHidableMoney(); const base = useBase();
   const { records, settings } = useStore();
   const [anchor, setAnchor] = useLiveAnchor();
   const [view, setView] = useState('detail');

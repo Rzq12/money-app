@@ -91,7 +91,13 @@ export function useMoney() {
   const { settings } = useStore();
   return (n, opts) => formatMoney(n, settings.currency, settings.lang, opts);
 }
-// Like useMoney, but every amount is masked while the wallet's eye is closed (settings.hideBalance).
+// Like useMoney, but masked while the wallet's eye is closed (settings.hideBalance): the ledger's
+// totals and transaction amounts.
+export function useHidableMoney() {
+  const { settings } = useStore();
+  return (n, opts) => settings.hideBalance ? maskMoney(settings.currency, settings.lang) : formatMoney(n, settings.currency, settings.lang, opts);
+}
+// Balances in a given currency, masked the same way.
 export function useBalance() {
   const { settings } = useStore();
   return (n, currency = settings.currency) => settings.hideBalance ? maskMoney(currency, settings.lang) : formatMoney(n, currency, settings.lang);

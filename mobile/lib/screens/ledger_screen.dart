@@ -70,15 +70,17 @@ class _LedgerScreenState extends State<LedgerScreen> {
           child: Text(day, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
         ));
       }
-      out.add(_BillRow(bill: b, records: records, lang: lang, base: '${settings['currency'] ?? 'IDR'}'));
+      out.add(_BillRow(bill: b, records: records, lang: lang, base: '${settings['currency'] ?? 'IDR'}', hidden: settings['hideBalance'] == true));
     }
     return out;
   }
 }
 
 class _BillRow extends StatelessWidget {
-  const _BillRow({required this.bill, required this.records, required this.lang, required this.base});
+  const _BillRow({required this.bill, required this.records, required this.lang, required this.base, required this.hidden});
   final Rec bill;
+  /// The wallet's eye is closed: the amount is masked like every balance.
+  final bool hidden;
   final Map<String, Rec> records;
   final String lang, base;
 
@@ -91,7 +93,7 @@ class _BillRow extends StatelessWidget {
     final title = type == 'transfer' ? '${nameOf(account, lang)} → ${nameOf(records[bill['toAccountId']], lang)}' : nameOf(category, lang);
     final note = '${bill['note'] ?? ''}'.trim();
     final currency = (account?['currency'] as String?) ?? base;
-    final amount = formatMoney((bill['amount'] as num?) ?? 0, currency, lang);
+    final amount = hidden ? maskMoney(currency, lang) : formatMoney((bill['amount'] as num?) ?? 0, currency, lang);
     final color = hexColor(category?['color'] as String?) ?? theme.colorScheme.outline;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
