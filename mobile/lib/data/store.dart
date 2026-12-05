@@ -252,3 +252,11 @@ Map<String, double> accountBalances(Map<String, Rec> records, String base) {
 
 const _uuid = Uuid();
 String newId() => _uuid.v4();
+
+/// Main-currency value of one unit of [code], as rateOf in src/logic.js: a missing rate counts as 1.
+double rateOf(Map<String, Rec> records, String? code, String base) {
+  if (code == null || code == base) return 1;
+  final r = records['rate-$code'];
+  final v = r == null || r['deleted'] == true ? 0 : _n(r['rate']);
+  return v > 0 ? v.toDouble() : 1;
+}

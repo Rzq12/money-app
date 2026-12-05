@@ -5,6 +5,7 @@ import '../data/money.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../sync/sync.dart';
+import '../widgets/account_stack.dart';
 import '../widgets/sync_badge.dart';
 
 /// Read-only list of the current book's transactions, newest first, grouped by day.
@@ -43,9 +44,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
                     ]),
                   ),
                   Expanded(
-                    child: bills.isEmpty
-                        ? _Empty(lang: lang)
-                        : ListView(padding: const EdgeInsets.only(bottom: 24), children: _rows(bills, records, settings, lang, theme)),
+                    child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+                      AccountStack(store: widget.store),
+                      if (bills.isEmpty) _Empty(lang: lang) else ..._rows(bills, records, settings, lang, theme),
+                    ]),
                   ),
                 ],
               ),
@@ -90,7 +92,7 @@ class _BillRow extends StatelessWidget {
     final note = '${bill['note'] ?? ''}'.trim();
     final currency = (account?['currency'] as String?) ?? base;
     final amount = formatMoney((bill['amount'] as num?) ?? 0, currency, lang);
-    final color = _hex(category?['color'] as String?) ?? theme.colorScheme.outline;
+    final color = hexColor(category?['color'] as String?) ?? theme.colorScheme.outline;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(children: [
@@ -114,11 +116,6 @@ class _BillRow extends StatelessWidget {
       ]),
     );
   }
-}
-
-Color? _hex(String? s) {
-  if (s == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s)) return null;
-  return Color(0xff000000 | int.parse(s.substring(1), radix: 16));
 }
 
 class _Empty extends StatelessWidget {

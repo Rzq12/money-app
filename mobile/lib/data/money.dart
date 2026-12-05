@@ -14,3 +14,6 @@ String formatMoney(num value, String currency, String lang) {
   final negative = v < 0 && digits.replaceAll(RegExp(r'[^1-9]'), '').isNotEmpty;
   return '${negative ? '-' : ''}$symbol$gap$digits';
 }
+
+/// An amount kept out of sight: the currency symbol stays, the digits become dots ("Rp ••••••").
+String maskMoney(String currency, String lang) => formatMoney(0, currency, lang).replaceFirst('0', '••••••');
