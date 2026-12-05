@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show Key;
+import 'package:flutter/widgets.dart' show Key, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasku_plus/app.dart';
 import 'package:kasku_plus/data/disk.dart';
+import 'package:kasku_plus/data/money.dart';
 import 'package:kasku_plus/data/store.dart';
 import 'package:kasku_plus/sync/api.dart';
 import 'package:kasku_plus/sync/session.dart';
@@ -142,5 +143,52 @@ void main() {
     expect(find.text('Kata sandi minimal 8 karakter.'), findsOneWidget);
     expect(requests, isEmpty);
     engine.dispose();
+  });
+
+  testWidgets('each account has a card with its balance, and the eye hides every amount', (tester) async {
+    String nb(String s) => s.replaceAll('\u00a0', ' ');
+    final app = offlineApp();
+    await tester.runAsync(app.auth.load);
+    app.store.put({'id': 'acc-bank', 'initBalance': 2000000});
+    app.store.put({'id': 'acc-usd', 'kind': 'account', 'type': 'invest', 'name': 'Wise', 'color': '#f5a623', 'currency': 'USD', 'initBalance': 10, 'order': 5});
+    app.store.put({'id': 'rate-USD', 'kind': 'rate', 'rate': 16000});
+    app.store.put({'id': 'b', 'kind': 'bill', 'type': 'expense', 'amount': 25000, 'time': at(2026, 11, 18), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'kopi'});
+    await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
+
+    for (final name in ['Tunai', 'Kartu debit', 'Dompet digital', 'Wise']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    String shown(Finder f) => nb(tester.widget<Text>(f).data!);
+    expect(find.textContaining('-Rp').evaluate().map((e) => nb((e.widget as Text).data!)), contains('-Rp 25.000'));
+    expect(find.text(formatMoney(10, 'USD', 'id')), findsOneWidget);
+    // 2.000.000 - 25.000 + 10 USD at 16.000
+    expect(shown(find.byKey(const Key('netAsset'))), 'Rp 2.135.000');
+
+    await tester.tap(find.byKey(const Key('toggleBalance')));
+    await tester.pump();
+    expect(app.store.settings['hideBalance'], true);
+    expect(shown(find.byKey(const Key('netAsset'))), 'Rp ••••••');
+    expect(find.text(maskMoney('USD', 'id')), findsOneWidget);
+    expect(find.textContaining('2.000.000'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('toggleBalance')));
+    await tester.pump();
+    expect(shown(find.byKey(const Key('netAsset'))), 'Rp 2.135.000');
+    app.engine.dispose();
+  });
+
+  testWidgets('tapping a card fans the stack out and back', (tester) async {
+    final app = offlineApp();
+    await tester.runAsync(app.auth.load);
+    await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
+    double gap() => tester.getTopLeft(find.text('Kartu debit')).dy - tester.getTopLeft(find.text('Tunai')).dy;
+    final closed = gap();
+    await tester.tap(find.text('Dompet digital'));
+    await tester.pumpAndSettle();
+    expect(gap(), greaterThan(closed + 50));
+    await tester.tap(find.text('Dompet digital'));
+    await tester.pumpAndSettle();
+    expect(gap(), closed);
+    app.engine.dispose();
   });
 }
