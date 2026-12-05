@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useStore, live, nameOf, firstDayOfWeek, formatMoney } from './store.js';
 import { useT, useMoney, useBase, useTween, useLiveAnchor, useSlideDir, CatIcon, brandSrc, Icon, PeriodNav, Segmented, periodRange, dayKey, Sheet, Empty, Progress } from './ui.jsx';
 import { mainBudget, parseNumber } from './logic.js';
+import { AccountCards } from './Wallet.jsx';
 
 export function billTitle(b, records, lang) {
   if (b.type === 'transfer') return `${nameOf(records[b.accountId], lang)} → ${nameOf(records[b.toAccountId], lang)}`;
@@ -223,6 +224,7 @@ export default function Ledger({ onOpenBill, onAddAt }) {
               </a>
             )}
           </div>
+          <AccountCards summary onOpenBill={onOpenBill} />
           <WeeklyPulse bills={allBills} t={t} lang={settings.lang} />
         </div>
 

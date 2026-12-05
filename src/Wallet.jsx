@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { store, useStore, live, nameOf, uid, accountBalances, LIABILITY, CURRENCIES, formatMoney } from './store.js';
-import { useT, useMoney, CatIcon, Icon, Sheet, IconPicker, Empty, confirmAsk, notify, DEFAULT_ICONS } from './ui.jsx';
+import { store, useStore, live, nameOf, uid, accountBalances, LIABILITY, CURRENCIES } from './store.js';
+import { useT, useMoney, useBalance, CatIcon, Icon, Sheet, IconPicker, Empty, confirmAsk, notify, DEFAULT_ICONS } from './ui.jsx';
 import { rateOf, missingRates } from './logic.js';
 import { num } from './Money.jsx';
 import { BillRow } from './Ledger.jsx';
@@ -63,59 +63,125 @@ function AccountEditor({ acc, onClose }) {
 }
 
 function AccountDetail({ acc, balance, onClose, onEdit, onOpenBill }) {
-  const t = useT(); const money = useMoney(); const { records, settings } = useStore();
+  const t = useT(); const shown = useBalance(); const { records, settings } = useStore();
   const bills = live(records, 'bill').filter((b) => b.accountId === acc.id || b.toAccountId === acc.id).sort((a, b) => b.time - a.time).slice(0, 100);
   return (
     <Sheet open onClose={onClose} title={nameOf(acc, settings.lang)} full actions={<button className="text-btn strong" onClick={onEdit}>{t.edit}</button>}>
       <div className="acc-hero">
-        <span>{acc.color && <i style={{ background: acc.color }} />}{t.balance}</span><b>{formatMoney(balance, acc.currency, settings.lang)}</b><small>{t.types[acc.type]} · {acc.currency}</small>
+        <span>{acc.color && <i style={{ background: acc.color }} />}{t.balance}</span><b>{shown(balance, acc.currency)}</b><small>{t.types[acc.type]} · {acc.currency}</small>
       </div>
       {bills.length ? <div className="card">{bills.map((b) => <BillRow key={b.id} b={b} onOpen={onOpenBill} />)}</div> : <Empty small title={t.noBillAcc} />}
     </Sheet>
   );
 }
 
-export default function Wallet({ onOpenBill }) {
-  const t = useT(); const money = useMoney(); const { records, settings } = useStore();
+// Card ink: dark text on light account colours, white on the rest.
+function inkOn(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16);
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const l = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return l > 0.55 ? '#171717' : '#fff';
+}
+
+const CARD_H = 148; const PEEK = 60; const GAP = 12;
+
+// One card per account, stacked like a wallet: collapsed, each card shows only its top strip
+// (name and balance). A tap fans the stack out; in the fanned-out stack a tap opens the account.
+function CardStack({ accounts, bal, onOpen }) {
+  const t = useT(); const shown = useBalance(); const { settings } = useStore();
+  const [open, setOpen] = useState(false);
+  if (!accounts.length) return null;
+  const step = open ? CARD_H + GAP : PEEK;
+  return (
+    <div className="gut">
+      <div className={`wstack ${open ? 'open' : ''}`} style={{ height: step * (accounts.length - 1) + CARD_H }}>
+        {accounts.map((a, i) => {
+          const name = nameOf(a, settings.lang); const type = t.types[a.type] || '';
+          const color = /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : 'var(--primary)';
+          return (
+            <button key={a.id} type="button" className="wcard" style={{ top: step * i, '--c': color, color: inkOn(a.color) }}
+              onClick={() => (open ? onOpen(a) : setOpen(true))} aria-label={`${name}, ${shown(bal[a.id] || 0, a.currency)}`}>
+              <span className="wcard-top"><span className="wcard-name">{name}</span>
+                <b className="wcard-bal">{shown(bal[a.id] || 0, a.currency)}</b></span>
+              <span className="wcard-foot"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color="#ffffff" size={32} />
+                <span className="wcard-type">{type === name ? '' : type}</span><span className="wcard-cur">{a.currency}</span></span>
+            </button>
+          );
+        })}
+      </div>
+      {accounts.length > 1 && (
+        <button type="button" className="text-btn wstack-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Icon name="chevD" size={16} />{open ? t.stackClose : t.stackOpen}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function netOf(records, bal, base) {
+  let asset = 0; let debt = 0;
+  // Each account keeps its own currency; the totals convert to the main currency at the saved rates.
+  for (const a of live(records, 'account')) {
+    const v = (bal[a.id] || 0) * rateOf(records, a.currency, base);
+    if (v >= 0) asset += v; else debt += -v;
+  }
+  return { asset, debt };
+}
+
+export function EyeButton() {
+  const t = useT(); const { settings } = useStore(); const hidden = !!settings.hideBalance;
+  const label = hidden ? t.showBalance : t.hideBalance;
+  return (
+    <button type="button" className="icon-btn" onClick={() => store.setSettings({ hideBalance: !hidden })} aria-pressed={hidden} aria-label={label} title={label}>
+      <Icon name={hidden ? 'eyeOff' : 'eye'} size={22} />
+    </button>
+  );
+}
+
+// The account cards with their detail sheet. On the home page ([summary]) a net-assets line with the
+// eye sits above them; the wallet page has its own hero for that.
+export function AccountCards({ onOpenBill, summary = false }) {
+  const t = useT(); const shown = useBalance(); const { records, settings } = useStore();
   const [edit, setEdit] = useState(null); const [detail, setDetail] = useState(null);
   const accounts = live(records, 'account');
   const bal = accountBalances(records);
-  let asset = 0; let debt = 0;
-  // Each account keeps its own currency; the totals convert to the main currency at the saved rates.
-  const inBase = (a) => (bal[a.id] || 0) * rateOf(records, a.currency, settings.currency);
-  for (const a of accounts) { const v = inBase(a); if (v >= 0) asset += v; else debt += -v; }
-  const groups = TYPES.map((ty) => [ty, accounts.filter((a) => a.type === ty)]).filter(([, l]) => l.length);
+  const { asset, debt } = netOf(records, bal, settings.currency);
+  return (
+    <section className="wallet-cards" aria-label={t.wallet}>
+      {summary && (
+        <div className="wallet-sum gut">
+          <a href="#/pengaturan?tab=dompet"><span>{t.netAsset}</span><b>{shown(asset - debt)}</b></a>
+          <EyeButton />
+        </div>
+      )}
+      <CardStack accounts={accounts} bal={bal} onOpen={setDetail} />
+      {edit && <AccountEditor acc={edit} onClose={() => setEdit(null)} />}
+      {detail && records[detail.id] && !records[detail.id].deleted && (
+        <AccountDetail acc={records[detail.id]} balance={bal[detail.id] || 0} onClose={() => setDetail(null)}
+          onEdit={() => { setEdit(records[detail.id]); setDetail(null); }} onOpenBill={onOpenBill} />
+      )}
+    </section>
+  );
+}
+
+export default function Wallet({ onOpenBill }) {
+  const t = useT(); const shown = useBalance(); const { records, settings } = useStore();
+  const [adding, setAdding] = useState(false);
+  const { asset, debt } = netOf(records, accountBalances(records), settings.currency);
   const missing = missingRates(records, settings.currency);
   return (
     <>
       <div className="hero inset">
         <div className="hero-top"><div className="hero-label flat">{t.netAsset}</div>
-          <button className="btn primary sm" onClick={() => setEdit('new')}><Icon name="plus" size={16} />{t.newAccount}</button></div>
-        <div className="hero-big">{money(asset - debt)}</div>
-        <div className="hero-row"><span>{t.asset} <b>{money(asset)}</b></span><span>{t.debt} <b>{money(debt)}</b></span></div>
+          <button className="btn primary sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t.newAccount}</button></div>
+        <div className="hero-big wallet-big"><span>{shown(asset - debt)}</span><EyeButton /></div>
+        <div className="hero-row"><span>{t.asset} <b>{shown(asset)}</b></span><span>{t.debt} <b>{shown(debt)}</b></span></div>
       </div>
       {missing.length > 0 && <p className="err gut" role="status"><a href="#/pengaturan?tab=mata-uang">{t.ratesMissingWarn.replace('{codes}', missing.join(', '))}</a></p>}
-      {groups.map(([ty, list]) => (
-        <section key={ty} className="day">
-          <header className="day-head plain"><span className="day-name">{t.types[ty]}</span>
-            <span className="day-sum"><span>{money(list.reduce((s, a) => s + inBase(a), 0))}</span></span></header>
-          <div className="card">
-            {list.map((a) => (
-              <button key={a.id} className="bill" onClick={() => setDetail(a)}>
-                <CatIcon icon={a.icon} color={a.color} size={40} />
-                <span className="bill-main"><span className="bill-title">{nameOf(a, settings.lang)}</span>
-                  <span className="bill-sub">{a.currency}{a.note ? ` · ${a.note}` : ''}</span></span>
-                <span className={`bill-amt ${(bal[a.id] || 0) < 0 ? 'neg' : ''}`}>{formatMoney(bal[a.id] || 0, a.currency, settings.lang)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
-      {edit && <AccountEditor acc={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
-      {detail && records[detail.id] && !records[detail.id].deleted && (
-        <AccountDetail acc={records[detail.id]} balance={bal[detail.id] || 0} onClose={() => setDetail(null)}
-          onEdit={() => { setEdit(records[detail.id]); setDetail(null); }} onOpenBill={onOpenBill} />
-      )}
+      <AccountCards onOpenBill={onOpenBill} />
+      {adding && <AccountEditor acc={null} onClose={() => setAdding(false)} />}
     </>
   );
 }
