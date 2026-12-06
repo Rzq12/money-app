@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/money.dart';
 import '../data/store.dart';
 import '../i18n.dart';
-import '../widgets/account_stack.dart' show hexColor, typeIcon;
+import '../ui/icons.dart';
+import '../widgets/account_stack.dart' show accountIcon, hexColor;
 import '../widgets/bill_rows.dart';
 
 /// One account: its balance on a card in the account's colour, then its latest 100 transactions
@@ -27,7 +28,7 @@ class AccountScreen extends StatelessWidget {
           final acc = records[accountId];
           // Deleted on another device while open: there is nothing left to show.
           if (acc == null || acc['deleted'] == true) {
-            return Scaffold(appBar: AppBar(), body: Center(child: Text(tr(lang, 'noBillAcc'))));
+            return Scaffold(appBar: AppBar(leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const AppIcon('chevL', size: 22))), body: Center(child: Text(tr(lang, 'noBillAcc'))));
           }
           final currency = (acc['currency'] as String?) ?? base;
           final balance = accountBalances(records, base)[accountId] ?? 0;
@@ -38,12 +39,13 @@ class AccountScreen extends StatelessWidget {
           final type = '${acc['type'] ?? 'other'}';
           return Scaffold(
             appBar: AppBar(
+              leading: IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, onPressed: () => Navigator.of(context).maybePop(), icon: const AppIcon('chevL', size: 22)),
               title: Text(nameOf(acc, lang)),
               actions: [
                 IconButton(
                   key: const Key('toggleBalanceDetail'),
                   tooltip: tr(lang, hidden ? 'showBalance' : 'hideBalance'),
-                  icon: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  icon: AppIcon(hidden ? 'eyeOff' : 'eye', size: 22),
                   onPressed: () => store.setSettings({'hideBalance': !hidden}),
                 ),
               ],
@@ -64,7 +66,7 @@ class AccountScreen extends StatelessWidget {
                       style: theme.textTheme.headlineMedium?.copyWith(color: ink, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
                   const SizedBox(height: 20),
                   Row(children: [
-                    Icon(typeIcon(type), color: ink.withValues(alpha: 0.85), size: 20),
+                    CatIcon(accountIcon(acc), color: Colors.white, size: 32, iconColor: ink),
                     const SizedBox(width: 8),
                     Expanded(child: Text(tr(lang, 'type_$type'), style: theme.textTheme.bodyMedium?.copyWith(color: ink.withValues(alpha: 0.85)))),
                     Text(currency, style: theme.textTheme.labelLarge?.copyWith(color: ink.withValues(alpha: 0.85), letterSpacing: 1)),

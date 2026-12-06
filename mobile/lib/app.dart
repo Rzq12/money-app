@@ -8,6 +8,7 @@ import 'screens/auth_screen.dart';
 import 'screens/ledger_screen.dart';
 import 'sync/session.dart';
 import 'sync/sync.dart';
+import 'ui/tokens.dart';
 
 /// Root widget: the sign-in screen without a session, the ledger with one. Storage problems
 /// (a save refused because the device is full, a damaged file set aside at start-up) are
@@ -23,7 +24,6 @@ class KaskuApp extends StatefulWidget {
 }
 
 class _KaskuAppState extends State<KaskuApp> {
-  static const _ink = Color(0xff171717);
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Object>? _errors;
 
@@ -55,14 +55,13 @@ class _KaskuAppState extends State<KaskuApp> {
         builder: (context, _) {
           final lang = '${widget.store.settings['lang'] ?? 'id'}';
           final dark = widget.store.settings['dark'] == true;
-          // Placeholder theme until the design system lands (Phase 2).
-          final scheme = ColorScheme.fromSeed(seedColor: _ink, brightness: dark ? Brightness.dark : Brightness.light);
+          // The web app's tokens, accent and dark mode (lib/ui/tokens.dart).
           return MaterialApp(
             title: 'Kasku+',
             debugShowCheckedModeBanner: false,
             scaffoldMessengerKey: _messenger,
             locale: Locale(lang),
-            theme: ThemeData(colorScheme: scheme, scaffoldBackgroundColor: dark ? Colors.black : const Color(0xfffafafa)),
+            theme: buildTheme(dark: dark, accent: widget.store.settings['theme'] as String?),
             home: widget.auth.session == null
                 ? AuthScreen(auth: widget.auth, engine: widget.engine, lang: lang)
                 : LedgerScreen(store: widget.store, engine: widget.engine),

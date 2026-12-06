@@ -40,6 +40,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   intl: ^0.20.3
   uuid: ^4.6.0
+  flutter_svg: ^2.2.1
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +63,29 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Bank and e-wallet logos, copied from src/brands by scripts/flutter-icons.mjs.
+  assets:
+    - assets/brands/
+
+  # Geist and Geist Mono, made from the web app's variable fonts by scripts/flutter-fonts.py.
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist-400.ttf
+          weight: 400
+        - asset: assets/fonts/Geist-500.ttf
+          weight: 500
+        - asset: assets/fonts/Geist-600.ttf
+          weight: 600
+        - asset: assets/fonts/Geist-700.ttf
+          weight: 700
+    - family: GeistMono
+      fonts:
+        - asset: assets/fonts/GeistMono-400.ttf
+          weight: 400
+        - asset: assets/fonts/GeistMono-500.ttf
+          weight: 500
 
   # To add assets to your application, add an assets section, like this:
   # assets:

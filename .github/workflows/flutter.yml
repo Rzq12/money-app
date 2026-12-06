@@ -5,10 +5,10 @@ name: Flutter
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['mobile/**', '.github/workflows/flutter.yml']
+    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml']
   push:
     branches: [main]
-    paths: ['mobile/**', '.github/workflows/flutter.yml']
+    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml']
 
 defaults:
   run:
@@ -21,6 +21,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
+      # Icons and logos are generated from the web app's (src/icons.js, src/ui.jsx, src/brands).
+      - name: Generated icons are up to date
+        working-directory: .
+        run: node scripts/flutter-icons.mjs --check
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
