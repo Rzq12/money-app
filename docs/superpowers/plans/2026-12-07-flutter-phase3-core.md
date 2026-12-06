@@ -27,6 +27,7 @@ The phase ships as four PRs. Each one leaves both apps working.
 
 ## 3d. Reports
 - `src/Analysis.jsx`: period (week / month / year), type, group by category / account / member, share list, trend chart, daily average. The AI summary comes with Phase 4.
+- The Laporan tab joins the bottom navigation, between Buku and Catat as on the web.
 
 ## Tests
 Each PR adds Flutter tests with the web's expected values and keeps `flutter analyze` clean. Web tests keep passing.
