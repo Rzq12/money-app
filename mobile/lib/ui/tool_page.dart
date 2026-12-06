@@ -20,7 +20,57 @@ String fmtDate(num ms, String lang) => DateFormat.yMMMd(lang == 'id' ? 'id_ID' :
 /// The raised look of cards and tiles (--e2).
 List<BoxShadow> e2Of(KaskuTokens k) => [BoxShadow(color: k.ring, spreadRadius: 1), const BoxShadow(color: Color(0x0a000000), blurRadius: 2, offset: Offset(0, 2))];
 
-/// A tool page: back, the title with Tambah beside it, the subtitle, then [children].
+/// The head of a tool page: back, the title, and Tambah or another [action] beside it, then the
+/// subtitle (PageHead in src/ui.jsx).
+class ToolHead extends StatelessWidget {
+  const ToolHead({super.key, required this.title, this.sub, this.onAdd, this.action, required this.lang});
+  final String title, lang;
+  final String? sub;
+  final VoidCallback? onAdd;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KaskuTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+          child: Row(
+            children: [
+              IconButton(
+                key: const Key('toolBack'),
+                tooltip: tr(lang, 'back'),
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: AppIcon('chevL', size: 22, color: k.text),
+              ),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 24, height: 32 / 24, letterSpacing: -0.96, fontWeight: FontWeight.w600, color: k.text),
+                  ),
+                ),
+              ),
+              if (onAdd != null) KaskuButton(key: const Key('toolAdd'), icon: 'plus', label: tr(lang, 'add'), onPressed: onAdd, small: true),
+              ?action,
+            ],
+          ),
+        ),
+        if (sub != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Text(sub!, style: TextStyle(fontSize: 14, height: 20 / 14, color: k.body)),
+          ),
+      ],
+    );
+  }
+}
+
+/// A tool page: the head, then [children].
 class ToolPage extends StatelessWidget {
   const ToolPage({super.key, required this.title, this.sub, this.onAdd, required this.lang, required this.children});
   final String title, lang;
@@ -29,52 +79,18 @@ class ToolPage extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final k = KaskuTokens.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 40),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const Key('toolBack'),
-                    tooltip: tr(lang, 'back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: AppIcon('chevL', size: 22, color: k.text),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 24, height: 32 / 24, letterSpacing: -0.96, fontWeight: FontWeight.w600, color: k.text),
-                      ),
-                    ),
-                  ),
-                  if (onAdd != null) KaskuButton(key: const Key('toolAdd'), icon: 'plus', label: tr(lang, 'add'), onPressed: onAdd, small: true),
-                ],
-              ),
-            ),
-            if (sub != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: Text(
-                  sub!,
-                  style: TextStyle(fontSize: 14, height: 20 / 14, color: k.body),
-                ),
-              ),
-            const SizedBox(height: 16),
-            ...children,
-          ],
-        ),
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 40),
+        children: [
+          ToolHead(title: title, sub: sub, onAdd: onAdd, lang: lang),
+          const SizedBox(height: 16),
+          ...children,
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// A button like .btn on the web: [primary] fills it with the primary colour.
