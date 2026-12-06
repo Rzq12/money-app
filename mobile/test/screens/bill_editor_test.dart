@@ -226,6 +226,7 @@ void main() {
 
   testWidgets('Catat on a calendar day records on that day', (tester) async {
     final app = await open(tester);
+    await reveal(tester, find.text('Kalender'));
     await tester.tap(find.text('Kalender'));
     await tester.pumpAndSettle();
     await reveal(tester, find.byKey(const Key('cal-3')));

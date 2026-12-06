@@ -21,9 +21,9 @@ The phase ships as four PRs. Each one leaves both apps working.
 - `BillEditor` like `src/BillEditor.jsx`: expense / income / transfer, the amount keypad with sums, category grid, account (and to-account for transfers, with the rate rule), date, note, tags, member, delete. Opened from the record button and by tapping a row. Photos, receipt scan and voice come in Phase 4 with the AI.
 
 ## 3c. Wallet, settings and navigation
-- Bottom navigation: Buku, Laporan, Catat (accent button), Dompet, Lainnya. Lainnya opens the Hub. Tools that are not ported yet are left out of the Hub until Phase 4 brings them.
+- Bottom navigation: Buku, Laporan, Catat (accent button), Dompet, Lainnya. Lainnya opens the Hub. Tools that are not ported yet are left out of the Hub until Phase 4 brings them. Laporan joins the bar in 3d with the reports page, so no tab opens an empty page.
 - Dompet: the account cards page with `AccountEditor` (type, name, starting balance, currency, note, icon or logo, colour, delete with the same rules), and edit from the account screen.
-- Settings: language, main currency, accent and dark mode, ledgers / categories / members lists, exchange rates, reset.
+- Settings: language, main currency, accent and dark mode, ledgers / categories / members lists, exchange rates, reset. Also the account and sync sheet (email, last sync, sync now, sign out). The AI section comes with Phase 4; the web's install section does not apply to the apps.
 
 ## 3d. Reports
 - `src/Analysis.jsx`: period (week / month / year), type, group by category / account / member, share list, trend chart, daily average. The AI summary comes with Phase 4.

@@ -28,7 +28,7 @@ Future<void> showBillEditor(BuildContext context, RecordStore store, {Rec? bill,
             key: const Key('deleteBill'),
             style: TextButton.styleFrom(
               foregroundColor: KaskuTokens.of(context).expText,
-              textStyle: const TextStyle(fontWeight: FontWeight.w500),
+              textStyle: const TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w500),
             ),
             onPressed: () async {
               final nav = Navigator.of(context);
