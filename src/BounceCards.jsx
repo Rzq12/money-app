@@ -2,7 +2,10 @@
 // - cards may be any content (renderCard) and need not be square (cardWidth / cardHeight);
 // - a tap or click picks a card first and only a second tap or click on the picked card calls
 //   onCardClick, so on a phone the first tap brings a card forward instead of opening it;
-// - on touch the picked card stays forward after the finger lifts, until another tap.
+// - on touch the picked card stays forward after the finger lifts, until another tap;
+// - direction="vertical" stacks the cards top to bottom like a wallet: picking a card (tap, click
+//   or focus, not hover) straightens it and pushes the cards under it down with the same spring,
+//   and the container grows with them.
 import { useEffect, useRef } from 'react';
 
 import './BounceCards.css';
@@ -51,6 +54,7 @@ export default function BounceCards({
   shadow = true,
   transformStyles,
   onCardClick,
+  direction = 'horizontal',
 }) {
   const rootRef = useRef(null);
   const cardRefs = useRef([]);
@@ -61,9 +65,12 @@ export default function BounceCards({
   const reach = Math.max(1, middle);
   const width = Math.max(10, cardWidth ?? cardSize);
   const height = Math.max(10, cardHeight ?? cardSize);
+  const vertical = direction === 'vertical';
   const slots = cards.map((_, i) => {
     const custom = transformStyles ? parseTransform(transformStyles[i]) : null;
     if (custom) return custom;
+    // Vertical: card tops step down by `spread` from the top of the container.
+    if (vertical) return { x: 0, y: i * spread, rotate: rotation * PATTERN[i % PATTERN.length] };
     const offset = i - middle;
     return {
       x: offset * spread,
@@ -82,6 +89,7 @@ export default function BounceCards({
     pushDistance,
     hoverScale: clamp(hoverScale, 0.5, 2),
     clickable: typeof onCardClick === 'function',
+    vertical,
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -128,6 +136,7 @@ export default function BounceCards({
       const substeps = Math.ceil(dt / (1 / 240));
       const h = dt / substeps;
       let moving = 0;
+      let bottom = 0;
 
       for (let i = 0; i < s.slots.length; i++) {
         const el = cardRefs.current[i];
@@ -141,9 +150,11 @@ export default function BounceCards({
         let targetScale = appeared ? 1 : 0;
         if (hovered >= 0 && appeared) {
           if (i === hovered) {
-            targetY = slot.y - s.height * 0.04;
+            targetY = slot.y - s.height * (s.vertical ? 0.02 : 0.04);
             targetRotate = 0;
             targetScale = s.hoverScale;
+          } else if (s.vertical) {
+            if (i > hovered) targetY = slot.y + s.pushDistance;
           } else {
             targetX = slot.x + Math.sign(i - hovered) * s.pushDistance;
           }
@@ -163,8 +174,12 @@ export default function BounceCards({
           Math.abs(card.vx) + Math.abs(card.vy) + Math.abs(card.vr) + Math.abs(card.vs) * 100 +
           Math.abs(targetX - card.x) + Math.abs(targetY - card.y) + Math.abs(targetRotate - card.rotate) +
           Math.abs(targetScale - card.scale) * 100 + (appeared ? 0 : 1);
-        el.style.transform = `translate(-50%, -50%) translate3d(${card.x.toFixed(2)}px, ${card.y.toFixed(2)}px, 0) rotate(${card.rotate.toFixed(3)}deg) scale(${Math.max(0, card.scale).toFixed(4)})`;
+        if (s.vertical) bottom = Math.max(bottom, card.y + s.height);
+        el.style.transform = `translate(-50%, ${s.vertical ? '0' : '-50%'}) translate3d(${card.x.toFixed(2)}px, ${card.y.toFixed(2)}px, 0) rotate(${card.rotate.toFixed(3)}deg) scale(${Math.max(0, card.scale).toFixed(4)})`;
       }
+
+      // The container follows the lowest card, so the page below moves with the push.
+      if (s.vertical) root.style.height = `${Math.max(0, bottom + 8).toFixed(1)}px`;
 
       if (state.layer !== hovered) {
         state.layer = hovered;
@@ -188,6 +203,18 @@ export default function BounceCards({
     const pick = (event) => {
       const s = settingsRef.current;
       const rect = root.getBoundingClientRect();
+      if (s.vertical) {
+        // The top-most card under the point: later cards cover earlier ones, and cards under the
+        // picked one are pushed below it.
+        const px = event.clientX - rect.left - rect.width / 2;
+        const py = event.clientY - rect.top;
+        if (Math.abs(px) > s.width / 2) return -1;
+        for (let i = s.slots.length - 1; i >= 0; i--) {
+          const top = s.slots[i].y + (state.hovered >= 0 && i > state.hovered ? s.pushDistance : 0);
+          if (py >= top && py <= top + s.height) return i;
+        }
+        return -1;
+      }
       const px = event.clientX - rect.left - rect.width / 2;
       const py = event.clientY - rect.top - rect.height / 2;
       let best = -1;
@@ -211,7 +238,8 @@ export default function BounceCards({
     };
 
     const onMove = (event) => {
-      if (event.pointerType === 'touch') return;
+      // A vertical stack moves under the pointer when it picks, so hover never picks there.
+      if (event.pointerType === 'touch' || settingsRef.current.vertical) return;
       const next = pick(event);
       if (next !== state.hovered) {
         state.hovered = next;
@@ -228,7 +256,7 @@ export default function BounceCards({
       }
     };
     const onLeave = (event) => {
-      if (event.pointerType === 'touch') return;
+      if (event.pointerType === 'touch' || settingsRef.current.vertical) return;
       if (state.hovered !== -1) {
         state.hovered = -1;
         wake();
@@ -294,10 +322,10 @@ export default function BounceCards({
   return (
     <div
       ref={rootRef}
-      className={`bounce-cards${className ? ` ${className}` : ''}`}
+      className={`bounce-cards${vertical ? ' bounce-cards--vertical' : ''}${className ? ` ${className}` : ''}`}
       style={{
         width: containerWidth,
-        height: containerHeight,
+        height: vertical ? (count ? (count - 1) * spread + height + 8 : 0) : containerHeight,
         '--bounce-cards-w': `${width}px`,
         '--bounce-cards-h': `${height}px`,
         '--bounce-cards-border': `${Math.max(0, borderWidth)}px`,

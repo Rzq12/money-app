@@ -86,18 +86,18 @@ function inkOn(hex) {
   return l > 0.55 ? '#171717' : '#fff';
 }
 
-const CARD_H = 148; const GAP = 12;
+const CARD_H = 148; const GAP = 12; const PEEK = 60;
 
 const cardColor = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : 'var(--primary)');
 
 // The face of one account card: name and balance on top, logo, type and currency below.
-function CardFace({ a, balance, small }) {
+function CardFace({ a, balance }) {
   const t = useT(); const { settings } = useStore();
   const name = nameOf(a, settings.lang); const type = t.types[a.type] || '';
   return (
     <>
       <span className="wcard-top"><span className="wcard-name">{name}</span><b className="wcard-bal">{balance}</b></span>
-      <span className="wcard-foot"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color="#ffffff" size={small ? 28 : 32} />
+      <span className="wcard-foot"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color="#ffffff" size={32} />
         <span className="wcard-type">{type === name ? '' : type}</span><span className="wcard-cur">{a.currency}</span></span>
     </>
   );
@@ -116,18 +116,15 @@ function useWidth() {
   return [ref, w];
 }
 
-// The accounts as a loose fan of cards (BounceCards): hovering or tapping a card brings it to the
-// front and pushes the rest aside; clicking or tapping the card in front opens the account.
-// "Show all cards" lays them out one under another instead.
+// The accounts as a wallet stack of cards (BounceCards, vertical): they pop in with a bounce, a tap
+// or click straightens a card and pushes the cards under it down so it shows whole, and a tap or
+// click on that card opens the account. "Show all cards" lays them out one under another instead.
 function CardStack({ accounts, bal, onOpen }) {
   const t = useT(); const shown = useBalance(); const { settings } = useStore();
   const [open, setOpen] = useState(false);
   const [ref, width] = useWidth();
   if (!accounts.length) return null;
   const n = accounts.length;
-  const cw = Math.round(Math.min(260, Math.max(180, width * 0.58)));
-  const ch = Math.round(cw * 0.6);
-  const spread = n > 1 ? Math.min(cw * 0.42, Math.max(10, (width - cw - 24) / (n - 1))) : 0;
   return (
     <div className="wfan-wrap" ref={ref}>
       {open ? (
@@ -142,27 +139,26 @@ function CardStack({ accounts, bal, onOpen }) {
       ) : width > 0 && (
         <BounceCards
           className="wfan"
+          direction="vertical"
           count={n}
           labels={accounts.map((a) => `${nameOf(a, settings.lang)}, ${shown(bal[a.id] || 0, a.currency)}`)}
           renderCard={(i) => {
             const a = accounts[i];
-            return <div className="wcard sm" style={{ '--c': cardColor(a), color: inkOn(a.color) }}><CardFace a={a} small balance={shown(bal[a.id] || 0, a.currency)} /></div>;
+            return <div className="wcard fill" style={{ '--c': cardColor(a), color: inkOn(a.color) }}><CardFace a={a} balance={shown(bal[a.id] || 0, a.currency)} /></div>;
           }}
           containerWidth={width}
-          containerHeight={ch + 56}
-          cardWidth={cw}
-          cardHeight={ch}
-          spread={spread}
-          rotation={n > 1 ? 7 : 0}
-          arc={n > 2 ? 10 : 0}
-          pushDistance={Math.max(60, Math.min(140, (width - cw) / 2))}
-          hoverScale={1.05}
+          cardWidth={width - 8}
+          cardHeight={CARD_H}
+          spread={PEEK}
+          rotation={n > 1 ? 1.5 : 0}
+          pushDistance={CARD_H - PEEK + GAP}
+          hoverScale={1.02}
           bounciness={0.55}
           animationDelay={0.15}
           animationStagger={0.06}
           borderWidth={0}
           borderColor="transparent"
-          radius={18}
+          radius={20}
           onCardClick={(i) => onOpen(accounts[i])}
         />
       )}

@@ -813,9 +813,7 @@ label.bill { cursor: pointer; }
 .wfan-wrap .wstack, .wfan-wrap .wstack-toggle { margin-left: 0; margin-right: 0; }
 .wfan { margin: 0 auto; }
 .wfan + .wstack-toggle { margin-top: 0; }
-.wcard.sm { position: static; width: 100%; height: 100%; padding: 12px 14px; border-radius: inherit; box-shadow: none; transition: none; }
-.wcard.sm:hover { transform: none; }
-.wcard.sm .wcard-name, .wcard.sm .wcard-bal { font-size: 15px; }
-.wcard.sm .wcard-foot { font-size: 12px; gap: 8px; }
+.wcard.fill { position: static; width: 100%; height: 100%; border-radius: inherit; box-shadow: none; transition: none; }
+.wcard.fill:hover { transform: none; }
 .wstack-toggle[aria-expanded="true"] .ic { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .wstack, .wcard { transition: none; } }

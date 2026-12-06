@@ -180,18 +180,21 @@ void main() {
     app.engine.dispose();
   });
 
-  testWidgets('tapping a card fans the stack out and back', (tester) async {
+  testWidgets('tapping a card pushes the cards under it down, and a second tap puts them back', (tester) async {
     final app = offlineApp();
     await tester.runAsync(app.auth.load);
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
-    double gap() => tester.getTopLeft(find.text('Kartu debit')).dy - tester.getTopLeft(find.text('Tunai')).dy;
-    final closed = gap();
-    await tester.tap(find.text('Dompet digital'));
     await tester.pumpAndSettle();
-    expect(gap(), greaterThan(closed + 50));
-    await tester.tap(find.text('Dompet digital'));
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    final cash = top('Tunai'), bank = top('Kartu debit'), wallet = top('Dompet digital');
+    await tester.tap(find.text('Kartu debit'));
     await tester.pumpAndSettle();
-    expect(gap(), closed);
+    expect(top('Tunai'), moreOrLessEquals(cash, epsilon: 1));
+    expect(top('Kartu debit'), moreOrLessEquals(bank, epsilon: 4));
+    expect(top('Dompet digital'), greaterThan(wallet + 50));
+    await tester.tap(find.text('Kartu debit'));
+    await tester.pumpAndSettle();
+    expect(top('Dompet digital'), moreOrLessEquals(wallet, epsilon: 1));
     app.engine.dispose();
   });
 }

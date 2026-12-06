@@ -4,9 +4,11 @@ import '../data/money.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 
-/// Net assets and one card per account, stacked like a wallet: collapsed, each card shows only its
-/// top strip (name and balance); a tap fans the stack out so every card is seen whole. The eye
-/// button hides every amount here, and the choice stays on this device (settings.hideBalance).
+/// Net assets and one card per account, stacked like a wallet with the same bounce as the web
+/// (BounceCards, vertical): the cards pop in one after another, each a little tilted, and only the
+/// top strip (name and balance) of each shows. A tap straightens a card and pushes the cards under
+/// it down so it shows whole; a second tap puts it back. The eye button hides every amount here,
+/// and the choice stays on this device (settings.hideBalance).
 class AccountStack extends StatefulWidget {
   const AccountStack({super.key, required this.store});
   final RecordStore store;
@@ -18,10 +20,28 @@ class AccountStack extends StatefulWidget {
 const _cardHeight = 132.0;
 const _peek = 56.0;
 const _gap = 12.0;
-const _duration = Duration(milliseconds: 280);
+const _duration = Duration(milliseconds: 520);
+// Overshoots a little and settles, like the spring on the web.
+const _bounce = Curves.easeOutBack;
+// Tilt of each card in degrees, the same pattern as BounceCards on the web.
+const _tilt = [1.0, 0.5, -0.3, -1.0, 0.2, 0.75, -0.6, 0.35, -0.85, 0.1];
+const _maxTilt = 1.5;
 
-class _AccountStackState extends State<AccountStack> {
-  bool _open = false;
+class _AccountStackState extends State<AccountStack> with SingleTickerProviderStateMixin {
+  int? _picked;
+  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
+  }
+
+  /// Pop-in scale of card [i] of [n]: each card starts a little after the one before.
+  Animation<double> _pop(int i, int n) {
+    final start = n <= 1 ? 0.0 : 0.35 * i / (n - 1);
+    return CurvedAnimation(parent: _intro, curve: Interval(start, (start + 0.65).clamp(0.0, 1.0), curve: Curves.easeOutBack));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +59,11 @@ class _AccountStackState extends State<AccountStack> {
     }
     String money(num v, String currency) => hidden ? maskMoney(currency, lang) : formatMoney(v, currency, lang);
 
-    final step = _open ? _cardHeight + _gap : _peek;
-    final height = accounts.isEmpty ? 0.0 : step * (accounts.length - 1) + _cardHeight;
+    final n = accounts.length;
+    final picked = _picked != null && _picked! < n ? _picked : null;
+    const push = _cardHeight - _peek + _gap;
+    final pushed = picked != null && picked < n - 1;
+    final height = n == 0 ? 0.0 : _peek * (n - 1) + _cardHeight + (pushed ? push : 0);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -64,23 +87,36 @@ class _AccountStackState extends State<AccountStack> {
         const SizedBox(height: 12),
         AnimatedContainer(
           duration: _duration,
-          curve: Curves.easeOutCubic,
+          curve: _bounce,
           height: height,
           child: Stack(clipBehavior: Clip.none, children: [
-            for (var i = 0; i < accounts.length; i++)
+            for (var i = 0; i < n; i++)
               AnimatedPositioned(
                 key: ValueKey(accounts[i]['id']),
                 duration: _duration,
-                curve: Curves.easeOutCubic,
-                top: step * i,
-                left: 0,
-                right: 0,
+                curve: _bounce,
+                top: _peek * i + (picked != null && i > picked ? push : 0) - (i == picked ? 3 : 0),
+                left: 4,
+                right: 4,
                 height: _cardHeight,
-                child: _AccountCard(
-                  account: accounts[i],
-                  balance: money(bal[accounts[i]['id']] ?? 0, (accounts[i]['currency'] as String?) ?? base),
-                  lang: lang,
-                  onTap: () => setState(() => _open = !_open),
+                child: ScaleTransition(
+                  scale: _pop(i, n),
+                  child: AnimatedRotation(
+                    duration: _duration,
+                    curve: _bounce,
+                    turns: i == picked || n == 1 ? 0 : _maxTilt * _tilt[i % _tilt.length] / 360,
+                    child: AnimatedScale(
+                      duration: _duration,
+                      curve: _bounce,
+                      scale: i == picked ? 1.02 : 1,
+                      child: _AccountCard(
+                        account: accounts[i],
+                        balance: money(bal[accounts[i]['id']] ?? 0, (accounts[i]['currency'] as String?) ?? base),
+                        lang: lang,
+                        onTap: () => setState(() => _picked = _picked == i ? null : i),
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ]),

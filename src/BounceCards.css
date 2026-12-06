@@ -21,6 +21,11 @@
   will-change: transform;
 }
 
+.bounce-cards--vertical .bounce-cards__card {
+  top: 0;
+  transform: translate(-50%, 0) scale(0);
+}
+
 .bounce-cards__card[data-active] {
   box-shadow: var(--bounce-cards-shadow-active);
 }
