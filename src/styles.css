@@ -368,6 +368,7 @@ button.chip:hover { background: var(--track); }
 .stats > div { padding: 14px 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: inset -1px 0 0 var(--line); min-width: 0; }
 .stats > div:last-child { box-shadow: none; }
 .stats small { font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats small.neg { color: var(--exp-text); }
 .stats b { font-size: 16px; line-height: 24px; letter-spacing: -.32px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-card { display: flex; align-items: center; gap: 24px; padding: 20px 16px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
 .donut { width: 180px; height: 180px; flex: none; }
