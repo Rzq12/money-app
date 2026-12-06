@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'data/ai.dart';
 import 'data/logic.dart';
 import 'data/store.dart';
 import 'i18n.dart';
@@ -39,6 +40,7 @@ class _KaskuAppState extends State<KaskuApp> {
   void initState() {
     super.initState();
     final store = widget.store;
+    Ai.instance = Ai.make?.call(store) ?? Ai(store: store, api: widget.engine.api, auth: widget.auth);
     _errors = store.errors.listen((_) => _notify('storageFull'));
     if (store.loadErrors.isNotEmpty) {
       store.loadErrors.clear();

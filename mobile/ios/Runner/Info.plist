@@ -70,5 +70,9 @@
 	<string>Kasku+ uses the camera to photograph receipts for your transactions.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Kasku+ attaches receipt photos you choose to your transactions.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kasku+ listens when you speak a transaction.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Kasku+ turns what you say into a transaction.</string>
 </dict>
 </plist>

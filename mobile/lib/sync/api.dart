@@ -4,10 +4,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
-  ApiException(this.status, this.message, [this.code]);
+  ApiException(this.status, this.message, [this.code, this.body]);
   final int status;
   final String message;
   final String? code;
+
+  /// The decoded response body, for callers that read their own error fields (the AI function).
+  final Object? body;
 
   @override
   String toString() => 'ApiException($status${code == null ? '' : ', $code'}): $message';
@@ -30,7 +33,8 @@ class Api {
   /// Sends one request and returns the decoded JSON body (null when empty, the raw text when the
   /// body is not JSON). Throws [ApiException] on a non-2xx status and [TimeoutException] when the
   /// server does not answer within [timeout]; network errors pass through.
-  Future<Object?> call(String path, {String method = 'GET', Object? body, bool auth = true, Map<String, String> headers = const {}}) async {
+  Future<Object?> call(String path, {String method = 'GET', Object? body, bool auth = true, Map<String, String> headers = const {}, Duration? wait}) async {
+    final timeout = wait ?? this.timeout;
     final h = {'apikey': anonKey, 'Content-Type': 'application/json', ...headers};
     final tok = auth ? token() : null;
     if (tok != null) h['Authorization'] = 'Bearer $tok';
@@ -47,7 +51,7 @@ class Api {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final m = data is Map ? data : const {};
       final msg = m['msg'] ?? m['error_description'] ?? m['message'] ?? m['error'] ?? 'HTTP ${res.statusCode}';
-      throw ApiException(res.statusCode, '$msg', (m['error_code'] ?? m['code'])?.toString());
+      throw ApiException(res.statusCode, '$msg', (m['error_code'] ?? m['code'])?.toString(), data);
     }
     return data;
   }

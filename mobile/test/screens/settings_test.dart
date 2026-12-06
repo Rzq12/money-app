@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show Key, Scrollable, Size, Text;
+import 'package:flutter/widgets.dart' show Key, Offset, Scrollable, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasku_plus/app.dart';
@@ -156,6 +156,8 @@ void main() {
     await key(tester, 'rowLanguage');
     await key(tester, 'option-en');
     expect(app.store.settings['lang'], 'en');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000)); // back to the top of the longer page
+    await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Display'), findsOneWidget);
     app.engine.dispose();

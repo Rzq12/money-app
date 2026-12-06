@@ -1,11 +1,12 @@
 // Import from CSV / XLSX / pasted notification text, duplicate clean-up, and backup: a port of
-// src/Import.jsx. Asking AI for the categories of rows no rule explained comes with the other AI
-// features (Phase 4d); until then those rows keep the default category, as on the web when AI fails.
+// src/Import.jsx. Rows no rule or name explained ask AI for a category, in batches of 50; when AI is
+// unavailable they keep the default category.
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ai.dart';
 import '../data/backup.dart';
 import '../data/files.dart';
 import '../data/import.dart';
@@ -72,6 +73,9 @@ class _ImportScreenState extends State<ImportScreen> {
   List<Rec>? _cands; // bill fields plus key, on and dup
   ({String text, bool error})? _info;
 
+  /// Each preview gets a run number; AI answers for an older preview (imported or cancelled) are dropped.
+  int _run = 0;
+
   RecordStore get _store => widget.store;
 
   @override
@@ -89,6 +93,7 @@ class _ImportScreenState extends State<ImportScreen> {
   List<Rec> get _bills => live(_store.records, 'bill').where((b) => (b['bookId'] ?? 'book-default') == _book(_store)).toList();
 
   void _show(({List<Rec> list, int skipped}) found, String source) {
+    final me = ++_run;
     final lang = _lang(_store);
     final seen = _bills.map(looseKey).toSet();
     final rows = <Rec>[];
@@ -105,6 +110,39 @@ class _ImportScreenState extends State<ImportScreen> {
           ? (text: tr(lang, 'impFound').replaceAll('{n}', '${rows.length}').replaceAll('{s}', '${found.skipped + found.list.length - rows.length}'), error: false)
           : (text: tr(lang, source == 'text' ? 'impNoText' : 'impNoRows'), error: true);
     });
+    _categorize(rows.where((c) => c['guessed'] == true).toList(), me);
+  }
+
+  /// Asks AI for the categories of guessed rows, 50 at a time. Answers only change the category of
+  /// rows still on screen, never the user's ticks; a failure keeps the default category.
+  Future<void> _categorize(List<Rec> guessed, int me) async {
+    final ai = Ai.instance;
+    if (ai == null) return;
+    for (var i = 0; i < guessed.length; i += 50) {
+      final part = guessed.sublist(i, i + 50 > guessed.length ? guessed.length : i + 50);
+      List? ids;
+      try {
+        final r = await ai.call('categorize', {
+          'notes': [
+            for (final c in part) {'note': c['note'], 'type': c['type']},
+          ],
+          'categories': ai.context()['categories'],
+        });
+        ids = r is Map ? r['ids'] as List? : null;
+      } catch (_) {
+        break;
+      }
+      if (!mounted || _run != me || ids == null) return;
+      setState(() {
+        for (final (j, c) in part.indexed) {
+          final id = j < ids!.length ? ids[j] : null;
+          if (id is String && _store.records[id] != null) {
+            c['categoryId'] = id;
+            c['ai'] = true;
+          }
+        }
+      });
+    }
   }
 
   Future<void> _pickFile() async {
@@ -128,6 +166,7 @@ class _ImportScreenState extends State<ImportScreen> {
     final lang = _lang(_store);
     final now = DateTime.now().millisecondsSinceEpoch;
     final picked = _cands!.where((c) => c['on'] == true).toList();
+    _run++;
     final ok = _store.putMany([
       for (final c in picked)
         {
@@ -246,7 +285,7 @@ class _ImportScreenState extends State<ImportScreen> {
                                   style: TextStyle(fontSize: 14, color: k.text),
                                 ),
                                 Text(
-                                  '${fmtDate(c['time'] as num, lang)} · ${nameOf(records[c['categoryId']], lang)} · ${nameOf(records[c['accountId']], lang)}${c['dup'] == true ? ' · ${tr(lang, 'impDup')}' : ''}',
+                                  '${fmtDate(c['time'] as num, lang)} · ${nameOf(records[c['categoryId']], lang)} · ${nameOf(records[c['accountId']], lang)}${c['dup'] == true ? ' · ${tr(lang, 'impDup')}' : ''}${c['ai'] == true ? ' · ${tr(lang, 'impAiCat')}' : ''}',
                                   key: Key('candSub-${c['key']}'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -284,6 +323,7 @@ class _ImportScreenState extends State<ImportScreen> {
                     label: tr(lang, 'cancel'),
                     primary: false,
                     onPressed: () => setState(() {
+                      _run++;
                       _cands = null;
                       _info = null;
                     }),

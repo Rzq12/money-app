@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ai.dart';
 import '../data/money.dart';
 import '../data/period.dart';
 import '../data/report.dart';
@@ -14,6 +15,7 @@ import '../ui/segmented.dart';
 import '../ui/tokens.dart';
 import '../widgets/account_stack.dart' show hexColor;
 import '../widgets/bill_rows.dart' show KaskuCard;
+import '../widgets/month_summary.dart';
 
 typedef _Money = String Function(num v, {bool compact});
 
@@ -163,6 +165,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                     ],
                   ),
                 ),
+                if (_unit == PeriodUnit.month && !(Ai.instance?.off ?? true)) MonthSummary(anchor: _anchor, lang: lang),
                 SecTitle(tr(lang, 'share')),
                 KaskuCard(
                   child: Padding(

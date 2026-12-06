@@ -1,14 +1,15 @@
 // Portfolio with live prices, split bill, and the KPR and PPh 21 calculators: a port of src/Tools.jsx
-// with the same records, checks and wording. Reading a receipt with AI in the split bill comes with
-// the other AI features (Phase 4d).
+// with the same records, checks and wording.
 import 'dart:async';
 
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ai.dart';
 import '../data/expr.dart' show cleanNum, numText;
 import '../data/money.dart';
 import '../data/quotes.dart';
+import '../data/receipt_camera.dart';
 import '../data/store.dart';
 import '../data/tools.dart';
 import '../i18n.dart';
@@ -504,6 +505,46 @@ class _SplitEditorState extends State<_SplitEditor> {
   late List<bool> _paid = [for (final p in (widget.item?['paid'] as List?) ?? const []) p == true];
   final _person = TextEditingController(), _iname = TextEditingController(), _iprice = TextEditingController();
   String _err = '';
+  bool _reading = false;
+
+  /// Photographs a receipt and adds its items with AI; service and tax become percentages.
+  Future<void> _readReceipt() async {
+    final lang = _lang(widget.store);
+    setState(() => _err = '');
+    String? image;
+    try {
+      image = await ReceiptCamera.instance.take();
+    } catch (_) {
+      return setState(() => _err = tr(lang, 'photoErr'));
+    }
+    if (image == null || !mounted) return;
+    setState(() => _reading = true);
+    try {
+      final ai = Ai.instance;
+      if (ai == null) throw const AiError('not_configured');
+      final r = await ai.call('receipt', {'image': image, ...ai.context()}) as Map;
+      final items = (r['items'] as List?) ?? const [];
+      if (!mounted) return;
+      if (r['readable'] != true || items.isEmpty) return setState(() => _err = tr(lang, 'receiptUnreadable'));
+      final sub = items.fold<double>(0, (a, it) => a + (((it as Map)['price'] as num?) ?? 0));
+      final svc = (r['service'] as num?) ?? 0, tax = (r['tax'] as num?) ?? 0;
+      final service = svc != 0 && sub != 0 ? (svc / sub * 1000).round() / 10 : null;
+      final taxPct = tax != 0 && sub != 0 ? (tax / (sub + svc) * 1000).round() / 10 : null;
+      setState(() {
+        if (_title.text.trim().isEmpty && r['merchant'] is String) _title.text = r['merchant'] as String;
+        _items = [
+          ..._items,
+          for (final it in items) {'name': '${(it as Map)['name'] ?? ''}', 'price': it['price'], 'who': <int>[]},
+        ];
+        if (service != null) _service.text = numText(service);
+        if (taxPct != null) _tax.text = numText(taxPct);
+      });
+    } catch (e) {
+      if (mounted) setState(() => _err = tr(lang, aiReasonKey(e)));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
 
   Rec get _split => {'people': _people, 'items': _items, 'servicePct': numOf(_service.text), 'taxPct': numOf(_tax.text)};
   bool _paidAt(int i) => i < _paid.length && _paid[i];
@@ -693,6 +734,18 @@ class _SplitEditorState extends State<_SplitEditor> {
                       child: KaskuInput(key: const Key('splitPrice'), controller: _iprice, hint: tr(lang, 'splitPricePh'), number: true),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: KaskuButton(
+                    key: const Key('splitReceipt'),
+                    icon: 'receipt',
+                    label: tr(lang, _reading ? 'receiptReading' : 'receiptRead'),
+                    primary: false,
+                    small: true,
+                    onPressed: _reading ? null : _readReceipt,
+                  ),
                 ),
               ],
             ),

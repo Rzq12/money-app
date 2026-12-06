@@ -9,6 +9,7 @@ import '../ui/rows.dart';
 import '../ui/tokens.dart';
 import 'analysis_screen.dart';
 import 'bill_editor.dart';
+import 'chat_screen.dart';
 import 'import_backup.dart';
 import 'ledger_screen.dart';
 import 'money_tools.dart';
@@ -206,7 +207,7 @@ class _BottomNav extends StatelessWidget {
 /// The "Lainnya" menu: (page, icon, label key), one list per card.
 const hubNav = [
   [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('portfolio', 'trend', 'portfolio'), ('debts', 'swapV', 'debts')],
-  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split'), ('import', 'inbox', 'import')],
+  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split'), ('chat', 'chat', 'chat'), ('import', 'inbox', 'import')],
   [('kpr', 'home', 'kpr'), ('pph', 'percent', 'pph')],
   [('settings', 'more', 'settings'), ('backup', 'archive', 'backup')],
 ];
@@ -229,6 +230,7 @@ class HubScreen extends StatelessWidget {
     'split' => SplitScreen(store: store),
     'kpr' => KprScreen(store: store),
     'pph' => PphScreen(store: store),
+    'chat' => ChatScreen(store: store),
     'import' => ImportScreen(store: store),
     'backup' => BackupScreen(store: store, engine: engine),
     _ => SettingsScreen(store: store, engine: engine, auth: auth),

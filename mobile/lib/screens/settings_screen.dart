@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ai.dart';
 import '../data/logic.dart';
 import '../data/store.dart';
 import '../i18n.dart';
@@ -182,6 +183,8 @@ class _General extends StatelessWidget {
             ),
           ],
         ),
+        SecTitle(tr(lang, 'aiTitle')),
+        _AiSection(lang: lang),
         const SizedBox(height: 24),
         ListCard(
           children: [NavRow(key: const Key('rowReset'), icon: 'trash', label: tr(lang, 'reset'), danger: true, onTap: () => _reset(context, lang))],
@@ -715,6 +718,57 @@ class _RateRowState extends State<_RateRow> {
           Text(widget.base, style: TextStyle(color: k.muted)),
         ],
       ),
+    );
+  }
+}
+
+/// The AI switch, what is left of today's allowance, and what each feature sends (src/Settings.jsx).
+class _AiSection extends StatelessWidget {
+  const _AiSection({required this.lang});
+  final String lang;
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = Ai.instance;
+    if (ai == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: ai,
+      builder: (context, _) {
+        final k = KaskuTokens.of(context);
+        final hint = TextStyle(fontSize: 13, color: k.muted);
+        return ListCard(
+          children: [
+            NavRow(
+              icon: 'chat',
+              label: tr(lang, 'aiUse'),
+              trailing: KaskuSwitch(key: const Key('aiSwitch'), value: !ai.off, onChanged: (v) => ai.setOff(!v)),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (ai.configured == false) ...[Text(tr(lang, 'aiErr_not_configured'), style: TextStyle(fontSize: 13, color: k.expText)), const SizedBox(height: 8)],
+                  if (ai.remaining != null && !ai.off) ...[Text(tr(lang, 'aiLeft').replaceAll('{n}', '${ai.remaining}'), key: const Key('aiLeft'), style: hint), const SizedBox(height: 8)],
+                  Text(tr(lang, 'aiSendsIntro'), style: hint),
+                  const SizedBox(height: 6),
+                  for (var i = 0; i < 4; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('•  ', style: hint),
+                          Expanded(child: Text(tr(lang, 'aiSends_$i'), style: hint)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

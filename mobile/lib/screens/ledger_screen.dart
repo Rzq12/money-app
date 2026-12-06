@@ -10,6 +10,7 @@ import '../ui/sheet.dart';
 import '../ui/tokens.dart';
 import '../widgets/account_stack.dart';
 import '../widgets/bill_rows.dart';
+import '../widgets/chat_bubble.dart';
 import '../widgets/ledger_parts.dart';
 import '../widgets/sync_badge.dart';
 import 'bill_editor.dart';
@@ -56,9 +57,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
       final spent = budget == null ? 0.0 : budgetSpent(budget, records, settings, _anchor.millisecondsSinceEpoch).spent;
       void open(Rec b) => showBillEditor(context, widget.store, bill: b);
       return Scaffold(
+        floatingActionButton: ChatBubble(store: widget.store),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.only(bottom: 88), // room to scroll the last row out from under the chat bubble
             children: [
               LedgerHero(
                 anchor: _anchor,

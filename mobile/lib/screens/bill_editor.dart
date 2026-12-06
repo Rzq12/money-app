@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ai.dart';
 import '../data/expr.dart';
 import '../data/logic.dart';
 import '../data/photos.dart';
 import '../data/receipt_camera.dart';
 import '../data/store.dart';
+import '../data/voice.dart';
 import '../i18n.dart';
 import '../ui/confirm.dart';
 import '../ui/icons.dart';
@@ -78,6 +82,11 @@ class _BillEditorState extends State<BillEditor> {
   String? _photo;
   bool _photoDirty = false;
 
+  /// A line under the amount saying what AI filled in, with the AI tag (.ai-note).
+  String _aiNote = '';
+  bool _reading = false, _listening = false;
+  Timer? _suggest;
+
   RecordStore get _store => widget.store;
 
   List<Rec> _accounts(Map<String, Rec> records) => live(records, 'account').where((a) => a['archived'] != true).toList();
@@ -130,6 +139,8 @@ class _BillEditorState extends State<BillEditor> {
 
   @override
   void dispose() {
+    _suggest?.cancel();
+    if (_listening) Voice.instance.stop().ignore();
     _note.dispose();
     _tags.dispose();
     super.dispose();
@@ -152,7 +163,103 @@ class _BillEditorState extends State<BillEditor> {
   void _changeNote(String v) {
     if (_manual || _type == 'transfer') return;
     final c = matchRule(v, _store.records, _catType);
-    if (c != null) setState(() => _categoryId = c['id'] as String?);
+    if (c != null) return setState(() => _categoryId = c['id'] as String?);
+    // No rule matched: ask AI once the user stops typing; a category picked by hand always wins.
+    _suggest?.cancel();
+    if (v.trim().length < 3) return;
+    final type = _catType;
+    _suggest = Timer(const Duration(milliseconds: 600), () async {
+      final ai = Ai.instance;
+      if (ai == null) return;
+      try {
+        final r = await ai.call('categorize', {
+          'notes': [
+            {'note': v.trim(), 'type': type},
+          ],
+          'categories': ai.context()['categories'],
+        });
+        final ids = r is Map ? r['ids'] as List? : null;
+        final id = ids != null && ids.isNotEmpty ? ids.first as String? : null;
+        if (id != null && mounted && !_manual && _store.records[id]?['type'] == _catType) {
+          setState(() {
+            _categoryId = id;
+            _aiNote = tr(_lang, 'aiSuggested');
+          });
+        }
+      } catch (_) {
+        // The keyword fallback already applied.
+      }
+    });
+  }
+
+  /// Fills the form from the receipt photo with AI: total, merchant, date and category.
+  Future<void> _readReceipt() async {
+    final lang = _lang;
+    final ai = Ai.instance;
+    setState(() {
+      _err = '';
+      _reading = true;
+    });
+    try {
+      if (ai == null) throw const AiError('not_configured');
+      final r = await ai.call('receipt', {'image': _photo, ...ai.context()}) as Map;
+      if (!mounted) return;
+      if (r['readable'] != true) return setState(() => _err = tr(lang, 'receiptUnreadable'));
+      setState(() {
+        _type = 'expense';
+        _expr = numText((r['total'] as num?) ?? 0);
+        if (r['merchant'] is String && (r['merchant'] as String).isNotEmpty) _note.text = r['merchant'] as String;
+        if (r['date'] is String) {
+          final d = DateTime.fromMillisecondsSinceEpoch(_time);
+          _time = fromDateInput(r['date'] as String, d.hour) + d.minute * 60000;
+        }
+        if (r['categoryId'] is String && !_manual && _store.records[r['categoryId']] != null) _categoryId = r['categoryId'] as String;
+        _aiNote = tr(lang, 'receiptFilled');
+      });
+    } catch (e) {
+      if (mounted) setState(() => _err = tr(lang, aiReasonKey(e)));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  /// Speaks a transaction: "makan siang 25rb" fills the type, amount, note and category.
+  Future<void> _listen() async {
+    final lang = _lang;
+    if (_listening) return Voice.instance.stop();
+    setState(() {
+      _err = '';
+      _listening = true;
+    });
+    await Voice.instance.listen(
+      lang: lang,
+      onWords: (said) {
+        if (!mounted) return;
+        final p = parseQuick(said, _store.records);
+        if (p == null) {
+          return setState(() {
+            _note.text = said;
+            _err = tr(lang, 'voiceNoAmount');
+          });
+        }
+        setState(() {
+          _err = '';
+          _type = p.type;
+          _expr = numText(cleanNum(p.amount));
+          _note.text = p.note;
+          if (p.category != null) {
+            _categoryId = p.category!['id'] as String?;
+            _manual = p.how != 'fallback';
+          }
+        });
+      },
+      onError: (e) {
+        if (mounted) setState(() => _err = tr(lang, e == VoiceError.denied ? 'voiceDenied' : 'voiceErr'));
+      },
+      onDone: () {
+        if (mounted) setState(() => _listening = false);
+      },
+    );
   }
 
   void _save() {
@@ -320,7 +427,12 @@ class _BillEditorState extends State<BillEditor> {
               ),
             ),
           ),
-          _pad(k, records, lang, cat, typing),
+          // The pad grows with the photo and AI rows; on a short screen it scrolls rather than
+          // pushing the type switch and the grid out of the sheet.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.max(0, MediaQuery.sizeOf(context).height * 0.75)),
+            child: SingleChildScrollView(clipBehavior: Clip.none, child: _pad(k, records, lang, cat, typing)),
+          ),
         ],
       );
     },
@@ -563,6 +675,26 @@ class _BillEditorState extends State<BillEditor> {
                 ),
               ),
             ),
+          if (_aiNote.isNotEmpty && _err.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Semantics(
+                liveRegion: true,
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: k.track, borderRadius: BorderRadius.circular(999)),
+                      child: Text(tr(lang, 'aiLabel'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: k.body)),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(_aiNote, key: const Key('aiNote'), style: TextStyle(fontSize: 13, color: k.muted)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (_photo != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -584,6 +716,13 @@ class _BillEditorState extends State<BillEditor> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(tr(lang, 'photoLocal'), style: TextStyle(fontSize: 12, color: k.muted)),
+                  ),
+                  TextButton.icon(
+                    key: const Key('receiptRead'),
+                    style: TextButton.styleFrom(foregroundColor: k.text, textStyle: const TextStyle(fontFamily: 'Geist', fontSize: 13)),
+                    onPressed: _reading ? null : _readReceipt,
+                    icon: AppIcon('receipt', size: 14, color: _reading ? k.muted : k.text),
+                    label: Text(tr(lang, _reading ? 'receiptReading' : 'receiptRead')),
                   ),
                   TextButton(
                     key: const Key('photoDelete'),
@@ -629,6 +768,7 @@ class _BillEditorState extends State<BillEditor> {
                   ),
                 ),
                 _Chip(key: const Key('photoChip'), icon: 'camera', label: tr(lang, _photo != null ? 'photoChange' : 'photoAdd'), tooltip: tr(lang, 'receipt'), onTap: _takePhoto),
+                _Chip(key: const Key('voiceChip'), icon: 'mic', label: tr(lang, _listening ? 'voiceStop' : 'voice'), tooltip: tr(lang, 'voice'), onTap: _listen, on: _listening),
               ],
             ),
           ),
@@ -670,10 +810,13 @@ class _BillEditorState extends State<BillEditor> {
 
 /// A rounded chip in the editor's row: an icon and a label, or an icon and a text field.
 class _Chip extends StatelessWidget {
-  const _Chip({super.key, this.icon, this.label, this.field, this.tooltip, this.onTap});
+  const _Chip({super.key, this.icon, this.label, this.field, this.tooltip, this.onTap, this.on = false});
   final String? icon, label, tooltip;
   final Widget? field;
   final VoidCallback? onTap;
+
+  /// Lit while it is active (listening), like .chip.on.
+  final bool on;
 
   @override
   Widget build(BuildContext context) {
@@ -683,14 +826,15 @@ class _Chip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: k.ring),
+        border: Border.all(color: on ? k.primary : k.ring),
+        color: on ? k.primary : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIcon(icon, size: 14, color: k.body),
+          AppIcon(icon, size: 14, color: on ? k.onPrimary : k.body),
           const SizedBox(width: 6),
-          field ?? Text(label ?? '', style: TextStyle(fontSize: 13, color: k.body)),
+          field ?? Text(label ?? '', style: TextStyle(fontSize: 13, color: on ? k.onPrimary : k.body)),
         ],
       ),
     );
