@@ -78,6 +78,9 @@ class _KaskuAppState extends State<KaskuApp> {
             debugShowCheckedModeBanner: false,
             scaffoldMessengerKey: _messenger,
             locale: Locale(lang),
+            // Date and time pickers in the app's language, like the web's own inputs.
+            supportedLocales: const [Locale('id'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             theme: buildTheme(dark: dark, accent: widget.store.settings['theme'] as String?),
             home: widget.auth.session == null
                 ? AuthScreen(auth: widget.auth, engine: widget.engine, lang: lang)

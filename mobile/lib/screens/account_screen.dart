@@ -6,10 +6,12 @@ import '../i18n.dart';
 import '../ui/icons.dart';
 import '../widgets/account_stack.dart' show accountIcon, hexColor;
 import '../widgets/bill_rows.dart';
+import 'bill_editor.dart';
 
 /// One account: its balance on a card in the account's colour, then its latest 100 transactions
 /// (every book, transfers in and out included), newest first, as AccountDetail in src/Wallet.jsx.
-/// The eye in the app bar hides the amounts like the one on the ledger. Editing comes in Phase 3.
+/// The eye in the app bar hides the amounts like the one on the ledger; a transaction opens in the editor.
+/// Editing the account itself comes with the Dompet page (Phase 3c).
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key, required this.store, required this.accountId});
   final RecordStore store;
@@ -79,7 +81,7 @@ class AccountScreen extends StatelessWidget {
                   child: Text(tr(lang, 'noBillAcc'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                 )
               else
-                ...billRows(bills.take(100).toList(), records, lang: lang, base: base, hidden: hidden, account: accountId),
+                ...billRows(bills.take(100).toList(), records, lang: lang, base: base, hidden: hidden, account: accountId, onOpen: (b) => showBillEditor(context, store, bill: b)),
             ]),
           );
         },

@@ -46,10 +46,10 @@ void main() {
     app.store.put({'id': 'other', 'kind': 'bill', 'type': 'expense', 'amount': 1, 'time': cur(2), 'bookId': 'book-2', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'buku lain'});
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
 
-    expect(find.text('gaji'), findsOneWidget);
-    expect(find.text('nasi uduk'), findsOneWidget);
-    expect(find.text('buku lain'), findsNothing);
-    expect(tester.getTopLeft(find.text('gaji')).dy, lessThan(tester.getTopLeft(find.text('nasi uduk')).dy));
+    expect(find.textContaining(' · gaji'), findsOneWidget);
+    expect(find.textContaining(' · nasi uduk'), findsOneWidget);
+    expect(find.textContaining(' · buku lain'), findsNothing);
+    expect(tester.getTopLeft(find.textContaining(' · gaji')).dy, lessThan(tester.getTopLeft(find.textContaining(' · nasi uduk')).dy));
     expect(find.text('Gaji'), findsOneWidget);
     expect(find.text('+Rp 5.000.000'), findsOneWidget); // the row; the head and the day total show it too
     app.engine.dispose();
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
     await tester.runAsync(app.engine.syncNow);
     await tester.pump();
-    expect(find.text('kopi'), findsOneWidget);
+    expect(find.textContaining(' · kopi'), findsOneWidget);
     expect(find.text('Offline · 1 belum terkirim'), findsOneWidget);
     app.engine.dispose();
   });
@@ -213,7 +213,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saldo'), findsOneWidget);
     expect(find.text('Belum ada transaksi di akun ini.'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Kembali')); // the back button, in the app's language
     await tester.pumpAndSettle();
     expect(find.text('Aset Bersih'), findsOneWidget);
     app.engine.dispose();
@@ -240,13 +240,13 @@ void main() {
     String shown(Finder f) => nb(tester.widget<Text>(f).data!);
     // 100.000 - 15.000 + 50.000 - 20.000
     expect(shown(find.byKey(const Key('accountBalance'))), 'Rp 115.000');
-    expect(find.text('nasi uduk'), findsOneWidget);
-    expect(find.text('tarik tunai'), findsOneWidget); // from another book, still this account's money
-    expect(find.text('isi gopay'), findsOneWidget);
-    expect(find.text('bukan tunai'), findsNothing);
+    expect(find.textContaining(' · nasi uduk'), findsOneWidget);
+    expect(find.textContaining(' · tarik tunai'), findsOneWidget); // from another book, still this account's money
+    expect(find.textContaining(' · isi gopay'), findsOneWidget);
+    expect(find.textContaining(' · bukan tunai'), findsNothing);
     expect(find.text('+Rp\u00a050.000'), findsOneWidget);
     expect(find.text('-Rp\u00a020.000'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('isi gopay')).dy, lessThan(tester.getTopLeft(find.text('nasi uduk')).dy));
+    expect(tester.getTopLeft(find.textContaining(' · isi gopay')).dy, lessThan(tester.getTopLeft(find.textContaining(' · nasi uduk')).dy));
 
     await tester.tap(find.byKey(const Key('toggleBalanceDetail')));
     await tester.pump();
