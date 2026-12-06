@@ -73,6 +73,27 @@ Rec? mainBudget(Map<String, Rec> records, String bookId) {
   return null;
 }
 
+// ---------- goals: deposits are real transfers that carry the goal's id ----------
+
+/// What a goal holds, in its account's currency: deposits in (converted from the source account's
+/// currency), withdrawals out.
+double goalSaved(Rec goal, Map<String, Rec> records, String base) {
+  var sum = 0.0;
+  for (final b in live(records, 'bill')) {
+    if (b['goalId'] != goal['id'] || b['type'] != 'transfer') continue;
+    final amt = _n(b['amount']).toDouble();
+    if (b['toAccountId'] == goal['accountId']) {
+      sum += amt * rateOf(records, records[b['accountId']]?['currency'] as String?, base) / rateOf(records, records[goal['accountId']]?['currency'] as String?, base);
+    } else if (b['accountId'] == goal['accountId']) {
+      sum -= amt;
+    }
+  }
+  return sum;
+}
+
+/// What has been paid back on a debt (paidOf in src/Money.jsx).
+double debtPaid(Rec d) => [for (final p in (d['payments'] as List?) ?? const []) _n((p as Map)['amount']).toDouble()].fold(0.0, (a, b) => a + b);
+
 // ---------- rules and quick entry ----------
 
 /// The category of the longest rule keyword found in [text], optionally of one [type].

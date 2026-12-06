@@ -10,6 +10,7 @@ import '../ui/tokens.dart';
 import 'analysis_screen.dart';
 import 'bill_editor.dart';
 import 'ledger_screen.dart';
+import 'money_tools.dart';
 import 'settings_screen.dart';
 
 /// The signed-in app: the pages and the bottom navigation of src/App.jsx. Buku, Laporan, Catat (the
@@ -200,13 +201,29 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// The Lainnya menu (Hub in src/Settings.jsx): the profile with the email, then the pages of the
-/// menu. The tools that are not ported yet join it in Phase 4.
+/// The "Lainnya" menu: (page, icon, label key), one list per card.
+const hubNav = [
+  [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('debts', 'swapV', 'debts')],
+  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules')],
+  [('settings', 'more', 'settings')],
+];
+
+/// The Lainnya menu (Hub in src/Settings.jsx): the profile with the email, then the groups of pages
+/// of the web's menu, with the tools ported so far.
 class HubScreen extends StatelessWidget {
   const HubScreen({super.key, required this.store, required this.engine, required this.auth});
   final RecordStore store;
   final SyncEngine engine;
   final Auth auth;
+
+  Widget _hubPage(String id) => switch (id) {
+    'budget' => BudgetsScreen(store: store),
+    'goals' => GoalsScreen(store: store),
+    'debts' => DebtsScreen(store: store),
+    'recurring' => RecurringScreen(store: store),
+    'rules' => RulesScreen(store: store),
+    _ => SettingsScreen(store: store, engine: engine, auth: auth),
+  };
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -244,20 +261,21 @@ class HubScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              ListCard(
-                children: [
-                  NavRow(
-                    key: const Key('hubSettings'),
-                    icon: 'more',
-                    label: tr(lang, 'settings'),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SettingsScreen(store: store, engine: engine, auth: auth),
+              // The groups of the web's "Lainnya" menu (NAV in src/App.jsx), with the pages built so far.
+              for (final (i, group) in hubNav.indexed) ...[
+                if (i > 0) const SizedBox(height: 16),
+                ListCard(
+                  children: [
+                    for (final (id, icon, label) in group)
+                      NavRow(
+                        key: Key(id == 'settings' ? 'hubSettings' : 'hub-$id'),
+                        icon: icon,
+                        label: tr(lang, label),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _hubPage(id))),
                       ),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
                 child: Text(
