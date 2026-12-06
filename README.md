@@ -72,3 +72,4 @@ docs/          Rencana dan catatan desain
 - [mobile/README.md](mobile/README.md): menjalankan aplikasi Flutter
 - [MECHANICS.md](MECHANICS.md): aturan perhitungan (format uang, awal minggu, grafik mingguan) dan asalnya
 - [Rencana migrasi Flutter](docs/superpowers/plans/2026-11-19-flutter-mobile-migration.md)
+- [Paritas fitur web dan mobile](docs/PARITY.md): semua fitur wajib ada di web dan mobile; status tiap fitur dan urutan porting
