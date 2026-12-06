@@ -235,9 +235,16 @@ class _AccountCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      balance,
-                      style: theme.textTheme.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]),
+                    // A very long balance shrinks to fit instead of pushing past the card.
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          balance,
+                          style: theme.textTheme.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]),
+                        ),
+                      ),
                     ),
                   ],
                 ),

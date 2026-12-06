@@ -7,13 +7,14 @@ import '../sync/sync.dart';
 import '../ui/icons.dart';
 import '../ui/rows.dart';
 import '../ui/tokens.dart';
+import 'analysis_screen.dart';
 import 'bill_editor.dart';
 import 'ledger_screen.dart';
 import 'settings_screen.dart';
 
-/// The signed-in app: the pages and the bottom navigation of src/App.jsx. Buku, Catat (the accent
-/// button, which opens the bill editor), Dompet (Settings on its Dompet tab) and Lainnya (the Hub).
-/// Laporan joins the bar with the reports in Phase 3d.
+/// The signed-in app: the pages and the bottom navigation of src/App.jsx. Buku, Laporan, Catat (the
+/// accent button, which opens the bill editor), Dompet (Settings on its Dompet tab) and Lainnya (the
+/// Hub).
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.store, required this.engine, required this.auth});
   final RecordStore store;
@@ -24,7 +25,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-enum _Tab { ledger, wallet, more }
+enum _Tab { ledger, analysis, wallet, more }
 
 class _HomeShellState extends State<HomeShell> {
   _Tab _tab = _Tab.ledger;
@@ -47,6 +48,7 @@ class _HomeShellState extends State<HomeShell> {
           // Every page keeps its state; the hidden ones are offstage and their animations paused.
           for (final (i, page) in [
             LedgerScreen(store: widget.store, engine: widget.engine, onOpenWallet: () => _go(_Tab.wallet)),
+            AnalysisScreen(store: widget.store),
             SettingsScreen(key: ValueKey(_walletVisit), store: widget.store, engine: widget.engine, auth: widget.auth, initialTab: 'dompet'),
             HubScreen(store: widget.store, engine: widget.engine, auth: widget.auth),
           ].indexed)
@@ -71,12 +73,13 @@ class _BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = KaskuTokens.of(context);
-    // Slots: Buku, Catat, Dompet, Lainnya. The marker sits over the active tab.
-    const slots = 4;
+    // Slots: Buku, Laporan, Catat, Dompet, Lainnya. The marker sits over the active tab.
+    const slots = 5;
     final slot = switch (tab) {
       _Tab.ledger => 0,
-      _Tab.wallet => 2,
-      _Tab.more => 3,
+      _Tab.analysis => 1,
+      _Tab.wallet => 3,
+      _Tab.more => 4,
     };
     Widget item(_Tab t, String icon, String label) {
       final on = tab == t;
@@ -149,6 +152,7 @@ class _BottomNav extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 item(_Tab.ledger, 'ledger', tr(lang, 'ledger')),
+                item(_Tab.analysis, 'analysis', tr(lang, 'analysis')),
                 Expanded(
                   // Sized to the button, not the screen: the bar is as tall as its tabs.
                   child: Align(
