@@ -180,18 +180,65 @@ void main() {
     app.engine.dispose();
   });
 
-  testWidgets('tapping a card fans the stack out and back', (tester) async {
+  testWidgets('tapping a card pushes the cards under it down; tapping it again opens the account', (tester) async {
     final app = offlineApp();
     await tester.runAsync(app.auth.load);
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
-    double gap() => tester.getTopLeft(find.text('Kartu debit')).dy - tester.getTopLeft(find.text('Tunai')).dy;
-    final closed = gap();
-    await tester.tap(find.text('Dompet digital'));
     await tester.pumpAndSettle();
-    expect(gap(), greaterThan(closed + 50));
-    await tester.tap(find.text('Dompet digital'));
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    final cash = top('Tunai'), bank = top('Kartu debit'), wallet = top('Dompet digital');
+    await tester.tap(find.text('Kartu debit'));
     await tester.pumpAndSettle();
-    expect(gap(), closed);
+    expect(top('Tunai'), moreOrLessEquals(cash, epsilon: 1));
+    expect(top('Kartu debit'), moreOrLessEquals(bank, epsilon: 4));
+    expect(top('Dompet digital'), greaterThan(wallet + 50));
+    // Another card moves the push to it.
+    await tester.tap(find.text('Tunai'));
+    await tester.pumpAndSettle();
+    expect(top('Kartu debit'), greaterThan(bank + 50));
+    await tester.tap(find.text('Tunai'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saldo'), findsOneWidget);
+    expect(find.text('Belum ada transaksi di akun ini.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Aset Bersih'), findsOneWidget);
+    app.engine.dispose();
+  });
+
+  testWidgets('account screen lists the account\'s transactions with its balance, and the eye hides them', (tester) async {
+    String nb(String s) => s.replaceAll('\u00a0', ' ');
+    final app = offlineApp();
+    await tester.runAsync(app.auth.load);
+    final s = app.store;
+    s.put({'id': 'acc-cash', 'initBalance': 100000});
+    s.put({'id': 'b1', 'kind': 'bill', 'type': 'expense', 'amount': 15000, 'time': at(2026, 11, 17), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'nasi uduk'});
+    s.put({'id': 'b2', 'kind': 'bill', 'type': 'transfer', 'amount': 50000, 'time': at(2026, 11, 18), 'bookId': 'book-2', 'accountId': 'acc-bank', 'toAccountId': 'acc-cash', 'note': 'tarik tunai'});
+    s.put({'id': 'b3', 'kind': 'bill', 'type': 'transfer', 'amount': 20000, 'time': at(2026, 11, 19), 'bookId': 'book-default', 'accountId': 'acc-cash', 'toAccountId': 'acc-ewallet', 'note': 'isi gopay'});
+    s.put({'id': 'b4', 'kind': 'bill', 'type': 'expense', 'amount': 9999, 'time': at(2026, 11, 19), 'bookId': 'book-default', 'accountId': 'acc-bank', 'categoryId': 'cat-food', 'note': 'bukan tunai'});
+    await tester.pumpWidget(KaskuApp(store: s, auth: app.auth, engine: app.engine));
+    await tester.pumpAndSettle();
+    final card = find.text('Tunai').first;
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    String shown(Finder f) => nb(tester.widget<Text>(f).data!);
+    // 100.000 - 15.000 + 50.000 - 20.000
+    expect(shown(find.byKey(const Key('accountBalance'))), 'Rp 115.000');
+    expect(find.text('nasi uduk'), findsOneWidget);
+    expect(find.text('tarik tunai'), findsOneWidget); // from another book, still this account's money
+    expect(find.text('isi gopay'), findsOneWidget);
+    expect(find.text('bukan tunai'), findsNothing);
+    expect(find.text('+Rp\u00a050.000'), findsOneWidget);
+    expect(find.text('-Rp\u00a020.000'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('isi gopay')).dy, lessThan(tester.getTopLeft(find.text('nasi uduk')).dy));
+
+    await tester.tap(find.byKey(const Key('toggleBalanceDetail')));
+    await tester.pump();
+    expect(shown(find.byKey(const Key('accountBalance'))), 'Rp ••••••');
+    expect(find.textContaining('50.000'), findsNothing);
     app.engine.dispose();
   });
 }
