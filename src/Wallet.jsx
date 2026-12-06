@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { store, useStore, live, nameOf, uid, accountBalances, LIABILITY, CURRENCIES } from './store.js';
 import { useT, useMoney, useBalance, CatIcon, Icon, Sheet, IconPicker, Empty, confirmAsk, notify, DEFAULT_ICONS } from './ui.jsx';
 import { rateOf, missingRates } from './logic.js';
 import { num } from './Money.jsx';
 import { BillRow } from './Ledger.jsx';
+import BounceCards from './BounceCards.jsx';
 
 const TYPES = ['cash', 'debit', 'credit', 'ewallet', 'invest', 'receivable', 'payable', 'other'];
 const TYPE_ICON = DEFAULT_ICONS.walletTypes;
@@ -85,33 +86,87 @@ function inkOn(hex) {
   return l > 0.55 ? '#171717' : '#fff';
 }
 
-const CARD_H = 148; const PEEK = 60; const GAP = 12;
+const CARD_H = 148; const GAP = 12;
 
-// One card per account, stacked like a wallet: collapsed, each card shows only its top strip
-// (name and balance). A tap fans the stack out; in the fanned-out stack a tap opens the account.
+const cardColor = (a) => (/^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : 'var(--primary)');
+
+// The face of one account card: name and balance on top, logo, type and currency below.
+function CardFace({ a, balance, small }) {
+  const t = useT(); const { settings } = useStore();
+  const name = nameOf(a, settings.lang); const type = t.types[a.type] || '';
+  return (
+    <>
+      <span className="wcard-top"><span className="wcard-name">{name}</span><b className="wcard-bal">{balance}</b></span>
+      <span className="wcard-foot"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color="#ffffff" size={small ? 28 : 32} />
+        <span className="wcard-type">{type === name ? '' : type}</span><span className="wcard-cur">{a.currency}</span></span>
+    </>
+  );
+}
+
+// Width of the element, kept current as the layout changes.
+function useWidth() {
+  const ref = useRef(null); const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return undefined;
+    setW(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+// The accounts as a loose fan of cards (BounceCards): hovering or tapping a card brings it to the
+// front and pushes the rest aside; clicking or tapping the card in front opens the account.
+// "Show all cards" lays them out one under another instead.
 function CardStack({ accounts, bal, onOpen }) {
   const t = useT(); const shown = useBalance(); const { settings } = useStore();
   const [open, setOpen] = useState(false);
+  const [ref, width] = useWidth();
   if (!accounts.length) return null;
-  const step = open ? CARD_H + GAP : PEEK;
+  const n = accounts.length;
+  const cw = Math.round(Math.min(260, Math.max(180, width * 0.58)));
+  const ch = Math.round(cw * 0.6);
+  const spread = n > 1 ? Math.min(cw * 0.42, Math.max(10, (width - cw - 24) / (n - 1))) : 0;
   return (
-    <div className="gut">
-      <div className={`wstack ${open ? 'open' : ''}`} style={{ height: step * (accounts.length - 1) + CARD_H }}>
-        {accounts.map((a, i) => {
-          const name = nameOf(a, settings.lang); const type = t.types[a.type] || '';
-          const color = /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : 'var(--primary)';
-          return (
-            <button key={a.id} type="button" className="wcard" style={{ top: step * i, '--c': color, color: inkOn(a.color) }}
-              onClick={() => (open ? onOpen(a) : setOpen(true))} aria-label={`${name}, ${shown(bal[a.id] || 0, a.currency)}`}>
-              <span className="wcard-top"><span className="wcard-name">{name}</span>
-                <b className="wcard-bal">{shown(bal[a.id] || 0, a.currency)}</b></span>
-              <span className="wcard-foot"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color="#ffffff" size={32} />
-                <span className="wcard-type">{type === name ? '' : type}</span><span className="wcard-cur">{a.currency}</span></span>
+    <div className="wfan-wrap" ref={ref}>
+      {open ? (
+        <div className="wstack open" style={{ height: (CARD_H + GAP) * (n - 1) + CARD_H }}>
+          {accounts.map((a, i) => (
+            <button key={a.id} type="button" className="wcard" style={{ top: (CARD_H + GAP) * i, '--c': cardColor(a), color: inkOn(a.color) }}
+              onClick={() => onOpen(a)} aria-label={`${nameOf(a, settings.lang)}, ${shown(bal[a.id] || 0, a.currency)}`}>
+              <CardFace a={a} balance={shown(bal[a.id] || 0, a.currency)} />
             </button>
-          );
-        })}
-      </div>
-      {accounts.length > 1 && (
+          ))}
+        </div>
+      ) : width > 0 && (
+        <BounceCards
+          className="wfan"
+          count={n}
+          labels={accounts.map((a) => `${nameOf(a, settings.lang)}, ${shown(bal[a.id] || 0, a.currency)}`)}
+          renderCard={(i) => {
+            const a = accounts[i];
+            return <div className="wcard sm" style={{ '--c': cardColor(a), color: inkOn(a.color) }}><CardFace a={a} small balance={shown(bal[a.id] || 0, a.currency)} /></div>;
+          }}
+          containerWidth={width}
+          containerHeight={ch + 56}
+          cardWidth={cw}
+          cardHeight={ch}
+          spread={spread}
+          rotation={n > 1 ? 7 : 0}
+          arc={n > 2 ? 10 : 0}
+          pushDistance={Math.max(60, Math.min(140, (width - cw) / 2))}
+          hoverScale={1.05}
+          bounciness={0.55}
+          animationDelay={0.15}
+          animationStagger={0.06}
+          borderWidth={0}
+          borderColor="transparent"
+          radius={18}
+          onCardClick={(i) => onOpen(accounts[i])}
+        />
+      )}
+      {n > 1 && (
         <button type="button" className="text-btn wstack-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <Icon name="chevD" size={16} />{open ? t.stackClose : t.stackOpen}
         </button>

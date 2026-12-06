@@ -787,7 +787,7 @@ label.bill { cursor: pointer; }
 .icon-opt .caticon.brand { border-radius: var(--r-sm); }
 
 /* ---------- account cards (home + wallet) ---------- */
-.wallet-cards { margin: 4px 0 16px; }
+.wallet-cards { margin: 4px 0 16px; overflow-x: clip; } /* cards pushed aside in the fan never widen the page */
 .wallet-sum { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 10px; }
 .wallet-sum a { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
 .wallet-sum span { font-size: 13px; line-height: 16px; color: var(--body); }
@@ -809,4 +809,13 @@ label.bill { cursor: pointer; }
 .wcard-cur { letter-spacing: 1px; font-weight: 500; }
 .wstack-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 8px 16px 0; }
 .wstack.open + .wstack-toggle .ic { transform: rotate(180deg); }
+.wfan-wrap { margin: 0 16px; }
+.wfan-wrap .wstack, .wfan-wrap .wstack-toggle { margin-left: 0; margin-right: 0; }
+.wfan { margin: 0 auto; }
+.wfan + .wstack-toggle { margin-top: 0; }
+.wcard.sm { position: static; width: 100%; height: 100%; padding: 12px 14px; border-radius: inherit; box-shadow: none; transition: none; }
+.wcard.sm:hover { transform: none; }
+.wcard.sm .wcard-name, .wcard.sm .wcard-bal { font-size: 15px; }
+.wcard.sm .wcard-foot { font-size: 12px; gap: 8px; }
+.wstack-toggle[aria-expanded="true"] .ic { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .wstack, .wcard { transition: none; } }
