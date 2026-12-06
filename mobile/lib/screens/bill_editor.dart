@@ -1,7 +1,11 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../data/expr.dart';
 import '../data/logic.dart';
+import '../data/photos.dart';
+import '../data/receipt_camera.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../ui/confirm.dart';
@@ -35,6 +39,7 @@ Future<void> showBillEditor(BuildContext context, RecordStore store, {Rec? bill,
               if (!await confirmAsk(context, tr(lang, 'deleteBillQ'), lang: lang, okLabel: tr(lang, 'delete'), danger: true)) return;
               nav.pop();
               store.remove(bill['id']! as String);
+              PhotoStore.instance.remove(bill['id']! as String).ignore();
             },
             child: Text(tr(lang, 'delete')),
           ),
@@ -69,6 +74,10 @@ class _BillEditorState extends State<BillEditor> {
   late String _memberId;
   String _err = '';
 
+  /// The receipt photo as a data URL, kept on this device only; [_photoDirty] once it was changed.
+  String? _photo;
+  bool _photoDirty = false;
+
   RecordStore get _store => widget.store;
 
   List<Rec> _accounts(Map<String, Rec> records) => live(records, 'account').where((a) => a['archived'] != true).toList();
@@ -90,7 +99,34 @@ class _BillEditorState extends State<BillEditor> {
     _accountId = b?['accountId'] as String? ?? (accounts.any((a) => a['id'] == last) ? last : accounts.firstOrNull?['id'] as String?);
     _toAccountId = b?['toAccountId'] as String? ?? accounts.where((a) => a['id'] != _accountId).firstOrNull?['id'] as String?;
     _memberId = b?['memberId'] as String? ?? 'mem-me';
+    if (b?['hasPhoto'] == true) {
+      PhotoStore.instance.get(b!['id'] as String).then((url) {
+        if (url != null && mounted && !_photoDirty) setState(() => _photo = url);
+      }, onError: (_) {});
+    }
   }
+
+  Future<void> _takePhoto() async {
+    try {
+      final url = await ReceiptCamera.instance.take();
+      if (url == null || !mounted) return;
+      setState(() {
+        _photo = url;
+        _photoDirty = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _err = tr(_lang, 'photoErr'));
+    }
+  }
+
+  void _showPhoto() => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: InteractiveViewer(child: Image.memory(base64Decode(_photo!.split(',').last), key: const Key('photoFull'))),
+    ),
+  );
 
   @override
   void dispose() {
@@ -158,11 +194,16 @@ class _BillEditorState extends State<BillEditor> {
       'categoryId': _type == 'transfer' ? null : cat!['id'],
       'memberId': _memberId,
       'tags': parseTags(_tags.text),
-      // Photos are attached on the web until Phase 4; editing here keeps the one a bill has.
-      'hasPhoto': b?['hasPhoto'] == true,
+      // Photos stay on the device that took them, so a bill can have one that is not here: the flag
+      // changes only when the photo is changed in this editor.
+      'hasPhoto': _photoDirty ? _photo != null : (b?['hasPhoto'] == true || _photo != null),
       'createdAt': b?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
     });
     if (saved == null) return; // storage full: the sheet stays open with the entry, a notice explains why
+    if (_photoDirty) {
+      final id = saved['id'] as String;
+      (_photo != null ? PhotoStore.instance.put(id, _photo!) : PhotoStore.instance.remove(id)).ignore();
+    }
     _store.setSettings({'lastAccountId': _accountId});
     Navigator.of(context).maybePop();
   }
@@ -522,6 +563,40 @@ class _BillEditorState extends State<BillEditor> {
                 ),
               ),
             ),
+          if (_photo != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                children: [
+                  InkWell(
+                    key: const Key('photoThumb'),
+                    onTap: _showPhoto,
+                    borderRadius: BorderRadius.circular(KaskuTokens.rSm),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(KaskuTokens.rSm),
+                      child: Semantics(
+                        image: true,
+                        label: tr(lang, 'receipt'),
+                        child: Image.memory(base64Decode(_photo!.split(',').last), width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(tr(lang, 'photoLocal'), style: TextStyle(fontSize: 12, color: k.muted)),
+                  ),
+                  TextButton(
+                    key: const Key('photoDelete'),
+                    style: TextButton.styleFrom(foregroundColor: k.expText, textStyle: const TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w500)),
+                    onPressed: () => setState(() {
+                      _photo = null;
+                      _photoDirty = true;
+                    }),
+                    child: Text(tr(lang, 'delete')),
+                  ),
+                ],
+              ),
+            ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
@@ -553,6 +628,7 @@ class _BillEditorState extends State<BillEditor> {
                     ),
                   ),
                 ),
+                _Chip(key: const Key('photoChip'), icon: 'camera', label: tr(lang, _photo != null ? 'photoChange' : 'photoAdd'), tooltip: tr(lang, 'receipt'), onTap: _takePhoto),
               ],
             ),
           ),

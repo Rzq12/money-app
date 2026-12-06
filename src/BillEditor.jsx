@@ -153,7 +153,7 @@ export default function BillEditor({ bill, onClose, defaultTime }) {
       bookId: bill?.bookId || settings.bookId, accountId,
       toAccountId: type === 'transfer' ? toAccountId : null,
       categoryId: type === 'transfer' ? null : cat.id, memberId,
-      tags: [...new Set(tags.split(/[,\s#]+/).filter(Boolean))].slice(0, 6), hasPhoto: !!photo,
+      tags: [...new Set(tags.split(/[,\s#]+/).filter(Boolean))].slice(0, 6), hasPhoto: photoDirty ? !!photo : !!(bill?.hasPhoto || photo), // a photo taken on another device is not here, but still exists
       createdAt: bill?.createdAt || Date.now(),
     });
     if (!saved) return; // storage full: the sheet stays open with the entry, a notice explains why

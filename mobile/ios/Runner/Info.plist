@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Kasku+ uses the camera to photograph receipts for your transactions.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kasku+ attaches receipt photos you choose to your transactions.</string>
 </dict>
 </plist>

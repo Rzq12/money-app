@@ -13,8 +13,8 @@
 | PR | Scope | Status |
 |---|---|---|
 | 4a | Lainnya menu groups. Anggaran, Tujuan (with Setor), Hutang piutang (with payments), Berulang (with the pause switch), Aturan otomatis. Shared tool-page widgets in `ui/tool_page.dart`; `goalSaved` and `debtPaid` added to `logic.dart`. | PR #22 |
-| 4b | Portofolio with live quotes (`quotes.js`: Yahoo chart and search), Split bill, Kalkulator KPR, Kalkulator PPh 21. `data/tools.dart` (splitTotals, kpr, pph21) and `data/quotes.dart` (Yahoo straight from the phone). Reading a receipt in the split bill waits for 4d. | This PR |
-| 4c | Impor CSV/XLSX, Cadangan (backup and restore with the same JSON v3 file, through the share sheet and file picker), receipt photos in the bill editor | Later |
+| 4b | Portofolio with live quotes (`quotes.js`: Yahoo chart and search), Split bill, Kalkulator KPR, Kalkulator PPh 21. `data/tools.dart` (splitTotals, kpr, pph21) and `data/quotes.dart` (Yahoo straight from the phone). Reading a receipt in the split bill waits for 4d. | PR #23 |
+| 4c | Impor CSV/XLSX, Cadangan (backup and restore with the same JSON v3 file, through the share sheet and file picker), receipt photos in the bill editor. `data/import.dart`, `data/backup.dart`, `data/photos.dart`, `data/files.dart`, `data/receipt_camera.dart`. | This PR |
 | 4d | AI through the `ai` Edge Function: chat, ChatBubble on the Buku page, receipt scan, voice, category suggestions, monthly summary in Laporan, AI settings | Later |
 
 ## 4a notes
@@ -37,3 +37,17 @@
   - A market code is checked against Yahoo before saving. When Yahoo is out of reach, the holding is saved anyway and its price follows later.
   - The P/L percentage sits on its own line under the amount, on both web and mobile. A third of a phone was too narrow for both, and the web cut the text short with an ellipsis.
 - **Split bill:** an item with no one picked is shared by everyone. Taking out the last person of an item is ignored. The "baca struk" button (read a receipt with AI) arrives with 4d.
+
+## 4c notes
+
+- **Packages:** `file_picker` (pick a file), `share_plus` (save or send a file, the phone's download), `archive` + `xml` (read .xlsx), `image_picker` (receipt photos). iOS gets camera and photo-library usage strings in `Info.plist`.
+- **Import:**
+  - Same rules as the web: header detection, bank debit/credit layouts, headerless rows, and spreadsheet serial dates.
+  - A possible duplicate (same day, type and amount as a saved bill) starts unticked.
+  - A broken .xlsx reports "File tidak bisa dibaca" (the file cannot be read), as on the web.
+  - Asking AI for the category of guessed rows arrives with 4d. Until then those rows keep the default category, as on the web when AI fails.
+- **Backup:** the same version 3 JSON as the web (records, the six settings, photos as data URLs), so a backup moves between web and phone. A restore stamps changed records with the current time, so they win over later edits, then syncs.
+- **Photos:**
+  - Taken with the camera (or the photo library when there is none), at most 1280 px, JPEG quality 70.
+  - Kept as data URLs in files under the app's support folder, never synced.
+  - `hasPhoto` changes only when the photo is changed in the editor, on web and mobile alike. Before, editing a bill on a device without its photo cleared the flag everywhere.
