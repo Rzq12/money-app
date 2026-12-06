@@ -9,6 +9,7 @@ import '../ui/rows.dart';
 import '../ui/tokens.dart';
 import 'analysis_screen.dart';
 import 'bill_editor.dart';
+import 'import_backup.dart';
 import 'ledger_screen.dart';
 import 'money_tools.dart';
 import 'settings_screen.dart';
@@ -205,9 +206,9 @@ class _BottomNav extends StatelessWidget {
 /// The "Lainnya" menu: (page, icon, label key), one list per card.
 const hubNav = [
   [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('portfolio', 'trend', 'portfolio'), ('debts', 'swapV', 'debts')],
-  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split')],
+  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split'), ('import', 'inbox', 'import')],
   [('kpr', 'home', 'kpr'), ('pph', 'percent', 'pph')],
-  [('settings', 'more', 'settings')],
+  [('settings', 'more', 'settings'), ('backup', 'archive', 'backup')],
 ];
 
 /// The Lainnya menu (Hub in src/Settings.jsx): the profile with the email, then the groups of pages
@@ -228,6 +229,8 @@ class HubScreen extends StatelessWidget {
     'split' => SplitScreen(store: store),
     'kpr' => KprScreen(store: store),
     'pph' => PphScreen(store: store),
+    'import' => ImportScreen(store: store),
+    'backup' => BackupScreen(store: store, engine: engine),
     _ => SettingsScreen(store: store, engine: engine, auth: auth),
   };
 
