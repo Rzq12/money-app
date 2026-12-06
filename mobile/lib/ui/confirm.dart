@@ -15,7 +15,7 @@ Future<bool> confirmAsk(BuildContext context, String msg, {required String lang,
         foregroundColor: fg,
         minimumSize: const Size(64, 40),
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        textStyle: const TextStyle(fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w500),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(KaskuTokens.rSm),
           side: ring ? BorderSide(color: k.ring) : BorderSide.none,
@@ -60,3 +60,46 @@ Future<bool> confirmAsk(BuildContext context, String msg, {required String lang,
   );
   return answer ?? false;
 }
+
+/// A message with only an OK button, like notify in src/ui.jsx.
+Future<void> notify(BuildContext context, String msg, {required String lang}) => showDialog<void>(
+  context: context,
+  builder: (context) {
+    final k = KaskuTokens.of(context);
+    return Dialog(
+      backgroundColor: k.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(KaskuTokens.rLg)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                msg,
+                style: TextStyle(fontSize: 15, height: 22 / 15, color: k.text),
+              ),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  autofocus: true,
+                  style: TextButton.styleFrom(
+                    backgroundColor: k.primary,
+                    foregroundColor: k.onPrimary,
+                    minimumSize: const Size(64, 40),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(KaskuTokens.rSm)),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(tr(lang, 'ok')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  },
+);

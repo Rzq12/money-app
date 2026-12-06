@@ -5,7 +5,6 @@ import '../data/period.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../sync/sync.dart';
-import '../ui/icons.dart';
 import '../ui/segmented.dart';
 import '../ui/sheet.dart';
 import '../ui/tokens.dart';
@@ -17,11 +16,14 @@ import 'bill_editor.dart';
 
 /// The ledger, like src/Ledger.jsx: the month's head (expense, income, balance, budget), the
 /// account cards, the weekly pulse, and the month's transactions as a day list or a calendar.
-/// The record button and a tap on a transaction open the bill editor.
+/// A tap on a transaction opens the bill editor; the record button lives in the bottom navigation.
 class LedgerScreen extends StatefulWidget {
-  const LedgerScreen({super.key, required this.store, required this.engine});
+  const LedgerScreen({super.key, required this.store, required this.engine, this.onOpenWallet});
   final RecordStore store;
   final SyncEngine engine;
+
+  /// Opens the Dompet page, from the net assets above the cards.
+  final VoidCallback? onOpenWallet;
 
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
@@ -53,22 +55,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
       final budget = mainBudget(records, bookId);
       final spent = budget == null ? 0.0 : budgetSpent(budget, records, settings, _anchor.millisecondsSinceEpoch).spent;
       void open(Rec b) => showBillEditor(context, widget.store, bill: b);
-      final k = KaskuTokens.of(context);
       return Scaffold(
-        // The record button; the bottom navigation takes it over in Phase 3c.
-        floatingActionButton: FloatingActionButton(
-          key: const Key('recordButton'),
-          tooltip: tr(lang, 'record'),
-          backgroundColor: k.accent,
-          foregroundColor: k.onAccent,
-          elevation: 2,
-          shape: const CircleBorder(),
-          onPressed: () => showBillEditor(context, widget.store),
-          child: AppIcon('plus', size: 24, color: k.onAccent),
-        ),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: const EdgeInsets.only(bottom: 24),
             children: [
               LedgerHero(
                 anchor: _anchor,
@@ -87,7 +77,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                 money: money,
                 trailing: SyncBadge(engine: widget.engine, lang: lang),
               ),
-              AccountStack(store: widget.store),
+              AccountStack(store: widget.store, onOpenWallet: widget.onOpenWallet),
               WeeklyPulseCard(pulse: weeklyPulse(all, records, base, lang, DateTime.now()), lang: lang, money: money),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),

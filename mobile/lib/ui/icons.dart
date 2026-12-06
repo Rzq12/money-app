@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'icons.g.dart';
 import 'tokens.dart';
 
-export 'icons.g.dart' show brandColors, categoryIcons, walletTypeIcons;
+export 'icons.g.dart' show brandColors, brandGroupCount, categoryIcons, iconGroups, iconNames, pickerColors, walletTypeIcons;
 
 /// SVG body for [name]: an interface icon, else a record icon, else the fallback, the same order
 /// as Icon in src/ui.jsx.

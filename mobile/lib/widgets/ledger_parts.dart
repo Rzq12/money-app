@@ -431,7 +431,7 @@ class _LedgerCalendarState extends State<LedgerCalendar> {
                     key: const Key('addOnDay'),
                     style: TextButton.styleFrom(
                       foregroundColor: t.text,
-                      textStyle: const TextStyle(fontWeight: FontWeight.w500),
+                      textStyle: const TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w500),
                     ),
                     onPressed: () => widget.onAddDay!(DateTime(y, m, sel, 12).millisecondsSinceEpoch),
                     icon: AppIcon('plus', size: 14, color: t.text),

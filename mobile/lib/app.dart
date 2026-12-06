@@ -6,7 +6,7 @@ import 'data/logic.dart';
 import 'data/store.dart';
 import 'i18n.dart';
 import 'screens/auth_screen.dart';
-import 'screens/ledger_screen.dart';
+import 'screens/home_shell.dart';
 import 'sync/session.dart';
 import 'sync/sync.dart';
 import 'ui/tokens.dart';
@@ -84,7 +84,7 @@ class _KaskuAppState extends State<KaskuApp> {
             theme: buildTheme(dark: dark, accent: widget.store.settings['theme'] as String?),
             home: widget.auth.session == null
                 ? AuthScreen(auth: widget.auth, engine: widget.engine, lang: lang)
-                : LedgerScreen(store: widget.store, engine: widget.engine),
+                : HomeShell(store: widget.store, engine: widget.engine, auth: widget.auth),
           );
         },
       );
