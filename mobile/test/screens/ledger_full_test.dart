@@ -34,14 +34,14 @@ void main() {
     expect(find.text('${monthName('id', now.month)} ${now.year}'), findsOneWidget);
     expect(shown('heroExpense'), 'Rp 30.000');
     expect(shown('budgetLeft'), 'Rp 20.000');
-    expect(find.text('bulan ini'), findsOneWidget);
-    expect(find.text('bulan lalu'), findsNothing);
+    expect(find.textContaining(' · bulan ini'), findsOneWidget);
+    expect(find.textContaining(' · bulan lalu'), findsNothing);
 
     await tester.tap(find.byTooltip('Sebelumnya'));
     await tester.pumpAndSettle();
     expect(shown('heroExpense'), 'Rp 7.000');
-    expect(find.text('bulan lalu'), findsOneWidget);
-    expect(find.text('bulan ini'), findsNothing);
+    expect(find.textContaining(' · bulan lalu'), findsOneWidget);
+    expect(find.textContaining(' · bulan ini'), findsNothing);
     app.engine.dispose();
   });
 
@@ -68,11 +68,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rp\u00a025\u00a0rb'), findsOneWidget);
     expect(find.text('Rp\u00a01,3\u00a0jt'), findsOneWidget);
-    expect(find.text('kopi'), findsNothing);
+    expect(find.textContaining(' · kopi'), findsNothing);
     await tester.tap(find.byKey(const Key('cal-3')));
     await tester.pumpAndSettle();
-    expect(find.text('kopi'), findsOneWidget);
-    expect(find.text('sewa'), findsNothing);
+    expect(find.textContaining(' · kopi'), findsOneWidget);
+    expect(find.textContaining(' · sewa'), findsNothing);
     await tester.tap(find.byKey(const Key('cal-5')));
     await tester.pumpAndSettle();
     expect(find.text('Belum ada transaksi di tanggal ini.'), findsOneWidget);
@@ -94,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('searchField')), 'tulis');
     await tester.pump();
-    expect(find.text('buku tulis'), findsOneWidget);
+    expect(find.textContaining(' · buku tulis'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('searchField')), 'tidak ada');
     await tester.pump();
     expect(find.text('Transaksi tidak ditemukan.'), findsOneWidget);
@@ -112,7 +112,7 @@ void main() {
     await tester.runAsync(app.engine.syncNow); // offline: the attempt fails and releases the wait
     await tester.pumpAndSettle();
     expect(app.store.records['r1@${dayKeyOf(cur(1, 9))}'], isNotNull);
-    expect(find.text('kos'), findsOneWidget);
+    expect(find.textContaining(' · kos'), findsOneWidget);
     app.engine.dispose();
   });
 
