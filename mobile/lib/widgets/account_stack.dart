@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../data/money.dart';
 import '../data/store.dart';
 import '../i18n.dart';
+import '../screens/account_screen.dart';
 
 /// Net assets and one card per account, stacked like a wallet with the same bounce as the web
 /// (BounceCards, vertical): the cards pop in one after another, each a little tilted, and only the
 /// top strip (name and balance) of each shows. A tap straightens a card and pushes the cards under
-/// it down so it shows whole; a second tap puts it back. The eye button hides every amount here,
+/// it down so it shows whole; a second tap opens the account (AccountScreen). The eye button hides every amount here,
 /// and the choice stays on this device (settings.hideBalance).
 class AccountStack extends StatefulWidget {
   const AccountStack({super.key, required this.store});
@@ -113,7 +114,11 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
                         account: accounts[i],
                         balance: money(bal[accounts[i]['id']] ?? 0, (accounts[i]['currency'] as String?) ?? base),
                         lang: lang,
-                        onTap: () => setState(() => _picked = _picked == i ? null : i),
+                        onTap: () {
+                          if (_picked != i) return setState(() => _picked = i);
+                          final id = accounts[i]['id']! as String;
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AccountScreen(store: widget.store, accountId: id)));
+                        },
                       ),
                     ),
                   ),
@@ -165,7 +170,7 @@ class _AccountCard extends StatelessWidget {
               ]),
               const Spacer(),
               Row(children: [
-                Icon(_typeIcon[type] ?? Icons.account_balance_outlined, color: ink.withValues(alpha: 0.85), size: 22),
+                Icon(typeIcon(type), color: ink.withValues(alpha: 0.85), size: 22),
                 const SizedBox(width: 8),
                 // The starter accounts are named after their type; the label would only repeat it.
                 Expanded(child: Text(tr(lang, 'type_$type') == name ? '' : tr(lang, 'type_$type'), style: theme.textTheme.bodySmall?.copyWith(color: ink.withValues(alpha: 0.85)))),
@@ -179,7 +184,10 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-const _typeIcon = {
+/// Icon for an account type (cash, debit, ...), with a bank for anything unknown.
+IconData typeIcon(String type) => _typeIcons[type] ?? Icons.account_balance_outlined;
+
+const _typeIcons = {
   'cash': Icons.payments_outlined,
   'debit': Icons.credit_card,
   'credit': Icons.credit_score_outlined,
