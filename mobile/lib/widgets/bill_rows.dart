@@ -1,33 +1,88 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/logic.dart';
 import '../data/money.dart';
 import '../data/store.dart';
+import '../i18n.dart';
 import '../ui/icons.dart';
+import '../ui/tokens.dart';
 import 'account_stack.dart' show hexColor;
 
-/// Transactions grouped under a heading per day, in the order given (newest first in practice).
+/// Transactions grouped by day, newest first, like DayList in src/Ledger.jsx: a heading with the
+/// day number, "Hari ini" / "Kemarin" / the weekday over the month and year, and the day's income
+/// and expense in the main currency; then the day's rows in a card.
 /// [account] is set on an account's own page: a transfer into it then shows as money in (+) and a
 /// transfer out of it as money out (-).
-List<Widget> billRows(List<Rec> bills, Map<String, Rec> records, {required String lang, required String base, required bool hidden, String? account}) {
-  final dayFmt = DateFormat('EEEE, d MMMM yyyy', lang == 'id' ? 'id_ID' : 'en_US');
-  final out = <Widget>[];
-  String? lastDay;
-  for (final b in bills) {
-    final day = dayFmt.format(DateTime.fromMillisecondsSinceEpoch(((b['time'] as num?) ?? 0).toInt()));
-    if (day != lastDay) {
-      lastDay = day;
-      out.add(Builder(builder: (context) {
-        final theme = Theme.of(context);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Text(day, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-        );
-      }));
-    }
-    out.add(BillRow(bill: b, records: records, lang: lang, base: base, hidden: hidden, account: account));
+List<Widget> billRows(List<Rec> bills, Map<String, Rec> records, {required String lang, required String base, required bool hidden, String? account, DateTime? now}) {
+  final sorted = [...bills]..sort((a, b) => ((b['time'] as num?) ?? 0).compareTo((a['time'] as num?) ?? 0));
+  final groups = <String, List<Rec>>{};
+  for (final b in sorted) {
+    groups.putIfAbsent(dayKeyOf((b['time'] as num?) ?? 0), () => []).add(b);
   }
-  return out;
+  final today = now ?? DateTime.now();
+  final todayK = dayKeyOf(today.millisecondsSinceEpoch);
+  final yK = dayKeyOf(DateTime(today.year, today.month, today.day - 1, 12).millisecondsSinceEpoch);
+  String money(num v) => hidden ? maskMoney(base, lang) : formatMoney(v, base, lang);
+  return [
+    for (final MapEntry(key: k, value: list) in groups.entries)
+      Builder(builder: (context) {
+        final t = KaskuTokens.of(context);
+        final d = DateTime.fromMillisecondsSinceEpoch(((list.first['time'] as num?) ?? 0).toInt());
+        final s = sumOf(list, records, base);
+        final small = TextStyle(fontSize: 12, height: 16 / 12, color: t.body, fontFeatures: const [FontFeature.tabularFigures()]);
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Row(children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 26),
+                  child: Text('${d.day}', style: TextStyle(fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w600, letterSpacing: -0.6, color: t.text, fontFeatures: const [FontFeature.tabularFigures()])),
+                ),
+                const SizedBox(width: 10),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(k == todayK ? tr(lang, 'today') : k == yK ? tr(lang, 'yesterday') : weekdayName(lang, d.weekday % 7),
+                      style: TextStyle(fontSize: 13, height: 16 / 13, fontWeight: FontWeight.w500, color: t.text)),
+                  Text('${monthName(lang, d.month).substring(0, 3)} ${d.year}', style: TextStyle(fontSize: 12, height: 16 / 12, color: t.muted)),
+                ]),
+                const SizedBox(width: 12),
+                // Day totals wrap under each other when a long amount does not fit beside the date.
+                Expanded(
+                  child: Wrap(alignment: WrapAlignment.end, spacing: 12, runSpacing: 2, children: [
+                    if (s.inc > 0) Text('${tr(lang, 'incShort')} ${money(s.inc)}', style: small.copyWith(color: t.incText)),
+                    if (s.exp > 0) Text('${tr(lang, 'expShort')} ${money(s.exp)}', style: small),
+                  ]),
+                ),
+              ]),
+            ),
+            KaskuCard(child: Column(children: [for (final b in list) BillRow(bill: b, records: records, lang: lang, base: base, hidden: hidden, account: account)])),
+          ]),
+        );
+      }),
+  ];
+}
+
+/// A white card on the page with the hairline ring, like .card on the web.
+class KaskuCard extends StatelessWidget {
+  const KaskuCard({super.key, required this.child, this.margin = const EdgeInsets.symmetric(horizontal: 16)});
+  final Widget child;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = KaskuTokens.of(context);
+    return Container(
+      margin: margin,
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(KaskuTokens.rLg),
+        boxShadow: [BoxShadow(color: t.ring, spreadRadius: 1), const BoxShadow(color: Color(0x0a000000), blurRadius: 2, offset: Offset(0, 2))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
 }
 
 class BillRow extends StatelessWidget {
@@ -83,7 +138,17 @@ class BillRow extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 12),
-        Text(incoming ? '+$amount' : outgoing ? '-$amount' : amount, style: theme.textTheme.bodyLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+        // A very long amount shrinks to fit instead of pushing the row off the screen.
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(incoming ? '+$amount' : outgoing ? '-$amount' : amount,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                    color: type == 'income' ? KaskuTokens.of(context).incText : type == 'transfer' && account == null ? KaskuTokens.of(context).muted : null,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        ),
       ]),
     );
   }

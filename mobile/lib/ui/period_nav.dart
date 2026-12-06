@@ -19,12 +19,22 @@ class PeriodNav extends StatelessWidget {
     final k = KaskuTokens.of(context);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(tooltip: tr(lang, 'prev'), onPressed: () => onChanged(shiftPeriod(unit, anchor, -1)), icon: const AppIcon('chevL')),
-      ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 124),
-        child: Text(periodLabel(unit, anchor, lang),
-            key: const Key('periodLabel'),
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: -0.32, fontWeight: FontWeight.w500, color: k.text, fontFeatures: const [FontFeature.tabularFigures()])),
+      // The label keeps the web's 124px when there is room and shrinks to fit when there is not.
+      Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 0),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 124),
+              child: Text(periodLabel(unit, anchor, lang),
+                  key: const Key('periodLabel'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: -0.32, fontWeight: FontWeight.w500, color: k.text, fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+          ),
+        ),
       ),
       IconButton(tooltip: tr(lang, 'next'), onPressed: () => onChanged(shiftPeriod(unit, anchor, 1)), icon: const AppIcon('chevR')),
     ]);

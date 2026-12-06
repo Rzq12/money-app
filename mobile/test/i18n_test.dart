@@ -28,4 +28,19 @@ void main() {
     expect(nb(formatMoney(1e15, 'IDR', 'id')), 'Rp 1.000.000.000.000.000');
     expect(nb(formatMoney(0.1 + 0.2, 'IDR', 'id')), 'Rp 0,3');
   });
+
+  // Same output as Intl.NumberFormat with notation 'compact' (whole, 1 decimal) on the web.
+  test('formatMoney compact and whole', () {
+    expect(nb(formatMoney(25000, 'IDR', 'id', compact: true)), 'Rp 25 rb');
+    expect(nb(formatMoney(1250000, 'IDR', 'id', compact: true)), 'Rp 1,3 jt');
+    expect(nb(formatMoney(34650000, 'IDR', 'id', compact: true)), 'Rp 34,7 jt');
+    expect(nb(formatMoney(999960, 'IDR', 'id', compact: true)), 'Rp 1 jt');
+    expect(nb(formatMoney(1e9, 'IDR', 'id', compact: true)), 'Rp 1 M');
+    expect(nb(formatMoney(2.5e12, 'IDR', 'id', compact: true)), 'Rp 2,5 T');
+    expect(nb(formatMoney(850, 'IDR', 'id', compact: true)), 'Rp 850');
+    expect(nb(formatMoney(12.34, 'IDR', 'id', compact: true)), 'Rp 12,3');
+    expect(formatMoney(1250000, 'USD', 'en', compact: true), r'$1.3M');
+    expect(formatMoney(1e9, 'USD', 'en', compact: true), r'$1B');
+    expect(nb(formatMoney(1234.56, 'IDR', 'id', whole: true)), 'Rp 1.235');
+  });
 }

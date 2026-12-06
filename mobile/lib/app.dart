@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'data/logic.dart';
 import 'data/store.dart';
 import 'i18n.dart';
 import 'screens/auth_screen.dart';
@@ -26,6 +27,13 @@ class KaskuApp extends StatefulWidget {
 class _KaskuAppState extends State<KaskuApp> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Object>? _errors;
+  AppLifecycleListener? _life;
+  bool _alive = true;
+
+  /// Recurring bills that came due while the app was closed or in the background.
+  void _due() {
+    if (_alive) runRecurring(widget.store, DateTime.now().millisecondsSinceEpoch);
+  }
 
   @override
   void initState() {
@@ -36,6 +44,13 @@ class _KaskuAppState extends State<KaskuApp> {
       store.loadErrors.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _notify('storageRecovered'));
     }
+    // As on the web: the first run waits for the first sync, so a schedule paused or a bill deleted
+    // on another device is seen first; after that, every time the app comes back to the front.
+    widget.engine.afterFirstSync(() {
+      if (!_alive) return;
+      _due();
+      _life = AppLifecycleListener(onResume: _due);
+    });
   }
 
   void _notify(String key) {
@@ -45,6 +60,8 @@ class _KaskuAppState extends State<KaskuApp> {
 
   @override
   void dispose() {
+    _alive = false;
+    _life?.dispose();
     _errors?.cancel();
     super.dispose();
   }

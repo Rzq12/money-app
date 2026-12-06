@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show Key, Text;
+import 'package:flutter/widgets.dart' show Key, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -15,6 +15,16 @@ import 'package:kasku_plus/sync/sync.dart';
 
 int at(int y, int m, int d, [int h = 12]) => DateTime(y, m, d, h).millisecondsSinceEpoch;
 
+/// Day [d] of the month the ledger opens on (the current one).
+int cur(int d, [int h = 12]) => DateTime(DateTime.now().year, DateTime.now().month, d, h).millisecondsSinceEpoch;
+
+/// A tall screen, so the whole ledger (head, cards, pulse, list) is built at once.
+void tall(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 4000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 ({RecordStore store, Auth auth, SyncEngine engine}) offlineApp({bool signedIn = true}) {
   final disk = MemoryDisk();
   final store = RecordStore(disk);
@@ -28,11 +38,12 @@ void main() {
   setUpAll(() => initializeDateFormatting());
 
   testWidgets('ledger shows bills of the current book newest first', (tester) async {
+    tall(tester);
     final app = offlineApp();
     await tester.runAsync(app.auth.load);
-    app.store.put({'id': 'old', 'kind': 'bill', 'type': 'expense', 'amount': 15000, 'time': at(2026, 11, 17), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'nasi uduk'});
-    app.store.put({'id': 'new', 'kind': 'bill', 'type': 'income', 'amount': 5000000, 'time': at(2026, 11, 18), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-wage', 'note': 'gaji'});
-    app.store.put({'id': 'other', 'kind': 'bill', 'type': 'expense', 'amount': 1, 'time': at(2026, 11, 18), 'bookId': 'book-2', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'buku lain'});
+    app.store.put({'id': 'old', 'kind': 'bill', 'type': 'expense', 'amount': 15000, 'time': cur(1), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'nasi uduk'});
+    app.store.put({'id': 'new', 'kind': 'bill', 'type': 'income', 'amount': 5000000, 'time': cur(2), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-wage', 'note': 'gaji'});
+    app.store.put({'id': 'other', 'kind': 'bill', 'type': 'expense', 'amount': 1, 'time': cur(2), 'bookId': 'book-2', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'buku lain'});
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
 
     expect(find.text('gaji'), findsOneWidget);
@@ -40,11 +51,12 @@ void main() {
     expect(find.text('buku lain'), findsNothing);
     expect(tester.getTopLeft(find.text('gaji')).dy, lessThan(tester.getTopLeft(find.text('nasi uduk')).dy));
     expect(find.text('Gaji'), findsOneWidget);
-    expect(find.textContaining('5.000.000'), findsOneWidget);
+    expect(find.text('+Rp 5.000.000'), findsOneWidget); // the row; the head and the day total show it too
     app.engine.dispose();
   });
 
   testWidgets('empty book shows the empty state', (tester) async {
+    tall(tester);
     final app = offlineApp();
     await tester.runAsync(app.auth.load);
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
@@ -53,9 +65,10 @@ void main() {
   });
 
   testWidgets('ledger opens with cached data while offline', (tester) async {
+    tall(tester);
     final app = offlineApp();
     await tester.runAsync(app.auth.load);
-    app.store.put({'id': 'b', 'kind': 'bill', 'type': 'expense', 'amount': 25000, 'time': at(2026, 11, 18), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'kopi'});
+    app.store.put({'id': 'b', 'kind': 'bill', 'type': 'expense', 'amount': 25000, 'time': cur(2), 'bookId': 'book-default', 'accountId': 'acc-cash', 'categoryId': 'cat-food', 'note': 'kopi'});
     await tester.pumpWidget(KaskuApp(store: app.store, auth: app.auth, engine: app.engine));
     await tester.runAsync(app.engine.syncNow);
     await tester.pump();

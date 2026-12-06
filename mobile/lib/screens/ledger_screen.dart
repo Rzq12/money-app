@@ -1,14 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/logic.dart';
+import '../data/period.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../sync/sync.dart';
+import '../ui/segmented.dart';
+import '../ui/sheet.dart';
+import '../ui/tokens.dart';
 import '../widgets/account_stack.dart';
 import '../widgets/bill_rows.dart';
+import '../widgets/ledger_parts.dart';
 import '../widgets/sync_badge.dart';
 
-/// Read-only list of the current book's transactions, newest first, grouped by day.
-/// The full Ledger (period navigation, editing, record button) arrives in Phase 3.
+/// The ledger, like src/Ledger.jsx: the month's head (expense, income, balance, budget), the
+/// account cards, the weekly pulse, and the month's transactions as a day list or a calendar.
+/// Recording and editing transactions arrive with the bill editor (Phase 3b).
 class LedgerScreen extends StatefulWidget {
   const LedgerScreen({super.key, required this.store, required this.engine});
   final RecordStore store;
@@ -19,37 +26,69 @@ class LedgerScreen extends StatefulWidget {
 }
 
 class _LedgerScreenState extends State<LedgerScreen> {
+  DateTime _anchor = DateTime.now();
+  String _view = 'detail';
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.store,
         builder: (context, _) {
           final records = widget.store.records;
           final settings = widget.store.settings;
-          final lang = '${settings['lang']}';
-          final bookId = settings['bookId'] ?? 'book-default';
-          final bills = live(records, 'bill').where((b) => (b['bookId'] ?? 'book-default') == bookId).toList()
-            ..sort((a, b) => ((b['time'] as num?) ?? 0).compareTo((a['time'] as num?) ?? 0));
-          final theme = Theme.of(context);
+          final lang = '${settings['lang'] ?? 'id'}';
+          final base = '${settings['currency'] ?? 'IDR'}';
+          final bookId = '${settings['bookId'] ?? 'book-default'}';
+          final money = moneyText(settings);
+          final all = live(records, 'bill').where((b) => (b['bookId'] ?? 'book-default') == bookId).toList();
+          final (s, e) = periodRange(PeriodUnit.month, _anchor, lang);
+          bool inMonth(Rec b) {
+            final t = (b['time'] as num?) ?? 0;
+            return t >= s.millisecondsSinceEpoch && t < e.millisecondsSinceEpoch;
+          }
+
+          final bills = all.where(inMonth).toList();
+          final sums = sumOf(bills, records, base);
+          final budget = mainBudget(records, bookId);
+          final spent = budget == null ? 0.0 : budgetSpent(budget, records, settings, _anchor.millisecondsSinceEpoch).spent;
           return Scaffold(
             body: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Row(children: [
-                      Expanded(child: Text(tr(lang, 'ledger'), style: theme.textTheme.headlineSmall)),
-                      SyncBadge(engine: widget.engine, lang: lang),
-                    ]),
+              child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+                LedgerHero(
+                  anchor: _anchor,
+                  onAnchor: (d) => setState(() => _anchor = d),
+                  onSearch: () => showKaskuSheet<void>(context, title: tr(lang, 'search'), full: true, lang: lang, child: LedgerSearch(store: widget.store)),
+                  exp: sums.exp,
+                  inc: sums.inc,
+                  budget: budget == null ? null : (amount: ((budget['amount'] as num?) ?? 0).toDouble(), spent: spent),
+                  lang: lang,
+                  money: money,
+                  trailing: SyncBadge(engine: widget.engine, lang: lang),
+                ),
+                AccountStack(store: widget.store),
+                WeeklyPulseCard(pulse: weeklyPulse(all, records, base, lang, DateTime.now()), lang: lang, money: money),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Segmented<String>(
+                      label: tr(lang, 'view'),
+                      value: _view,
+                      options: [SegmentOption('detail', tr(lang, 'details')), SegmentOption('calendar', tr(lang, 'calendar'))],
+                      onChanged: (v) => setState(() => _view = v),
+                    ),
                   ),
-                  Expanded(
-                    child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-                      AccountStack(store: widget.store),
-                      if (bills.isEmpty) _Empty(lang: lang) else ...billRows(bills, records, lang: lang, base: '${settings['currency'] ?? 'IDR'}', hidden: settings['hideBalance'] == true),
-                    ]),
-                  ),
-                ],
-              ),
+                ),
+                AnimatedSwitcher(
+                  duration: motionOf(context, KaskuTokens.dur2),
+                  child: _view == 'detail'
+                      ? Column(
+                          key: const ValueKey('detail'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: bills.isEmpty ? [_Empty(lang: lang)] : billRows(bills, records, lang: lang, base: base, hidden: settings['hideBalance'] == true),
+                        )
+                      : LedgerCalendar(key: const ValueKey('calendar'), anchor: _anchor, bills: bills, records: records, settings: settings, money: money),
+                ),
+              ]),
             ),
           );
         },
