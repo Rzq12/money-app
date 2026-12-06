@@ -1,6 +1,8 @@
 // Starter data, accents and currencies, identical to src/store.js and src/icons.js (DEFAULT_ICONS)
 // so the web app and the phone share the same built-in records.
 
+import '../ui/icons.g.dart' show categoryIcons;
+
 typedef Rec = Map<String, Object?>;
 
 /// Accent choices; Kasku's own pink first.
@@ -18,22 +20,8 @@ const defaultSettings = <String, Object?>{
   'lastAccountId': 'acc-cash',
 };
 
-const _catIcons = {
-  'cat-food': 'food', 'cat-daily': 'toiletries', 'cat-traffic': 'bus', 'cat-social': 'cheers', 'cat-home': 'house',
-  'cat-gift': 'gift', 'cat-phone': 'phone', 'cat-dress': 'shirt', 'cat-fun': 'game', 'cat-beauty': 'lipstick',
-  'cat-medical': 'pill', 'cat-tax': 'tax', 'cat-edu': 'book', 'cat-baby': 'bottle', 'cat-pet': 'cat',
-  'cat-travel': 'plane', 'cat-wage': 'moneybag', 'cat-bonus': 'medal', 'cat-invest': 'chartUp',
-  'cat-parttime': 'briefcase', 'cat-other-in': 'coins',
-};
-
-/// Default icon per wallet type (DEFAULT_ICONS.walletTypes).
-const walletTypeIcons = {
-  'cash': 'cash', 'debit': 'card', 'credit': 'card', 'ewallet': 'ewallet', 'invest': 'chartUp',
-  'receivable': 'handCoin', 'payable': 'invoice', 'other': 'bank',
-};
-
 Rec _cat(String id, String type, String color, String idName, String enName, int order) => {
-      'id': id, 'kind': 'category', 'type': type, 'icon': _catIcons[id], 'color': color,
+      'id': id, 'kind': 'category', 'type': type, 'icon': categoryIcons[id], 'color': color,
       'names': {'id': idName, 'en': enName}, 'order': order, 'updatedAt': 0,
     };
 

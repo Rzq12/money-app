@@ -16,12 +16,14 @@ const Map<String, Map<String, String>> dict = {
     'authShort': 'Kata sandi minimal 8 karakter.',
     'authTooMany': 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
     'authUnconfirmed': 'Email belum dikonfirmasi. Buka tautan di emailmu, lalu masuk.',
+    'close': 'Tutup',
     'email': 'Email',
     'forgot': 'Lupa kata sandi?',
     'haveAccount': 'Sudah punya akun? Masuk',
     'hideBalance': 'Sembunyikan saldo',
     'ledger': 'Buku',
     'netAsset': 'Aset Bersih',
+    'next': 'Berikutnya',
     'noAccount': 'Belum punya akun? Daftar',
     'noBill': 'Belum ada transaksi di periode ini.',
     'noBillAcc': 'Belum ada transaksi di akun ini.',
@@ -29,6 +31,7 @@ const Map<String, Map<String, String>> dict = {
     'notConnected': 'Belum tersambung',
     'offline': 'Offline',
     'password': 'Kata sandi',
+    'prev': 'Sebelumnya',
     'resetIntro': 'Kami kirim tautan untuk membuat kata sandi baru ke emailmu.',
     'resetSend': 'Kirim tautan',
     'resetTitle': 'Atur ulang kata sandi',
@@ -66,12 +69,14 @@ const Map<String, Map<String, String>> dict = {
     'authShort': 'Password needs at least 8 characters.',
     'authTooMany': 'Too many attempts. Wait a moment and try again.',
     'authUnconfirmed': 'E-mail not confirmed yet. Open the link in your e-mail, then sign in.',
+    'close': 'Close',
     'email': 'Email',
     'forgot': 'Forgot password?',
     'haveAccount': 'Have an account? Sign in',
     'hideBalance': 'Hide balances',
     'ledger': 'Ledger',
     'netAsset': 'Net Assets',
+    'next': 'Next',
     'noAccount': 'No account yet? Sign up',
     'noBill': 'No transactions in this period.',
     'noBillAcc': 'No transactions in this account yet.',
@@ -79,6 +84,7 @@ const Map<String, Map<String, String>> dict = {
     'notConnected': 'Not connected',
     'offline': 'Offline',
     'password': 'Password',
+    'prev': 'Previous',
     'resetIntro': 'We will e-mail you a link to set a new password.',
     'resetSend': 'Send link',
     'resetTitle': 'Reset password',
@@ -103,6 +109,15 @@ const Map<String, Map<String, String>> dict = {
     'unsent': '{n} not sent',
   },
 };
+
+/// Month names, January first (`months` in src/i18n.js).
+const monthNames = {
+  'id': ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+  'en': ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+/// Name of month [m] (1-12) in [lang]; unknown languages fall back to Indonesian.
+String monthName(String lang, int m) => (monthNames[lang] ?? monthNames['id']!)[m - 1];
 
 /// Text for [key] in [lang]; unknown languages fall back to Indonesian.
 String tr(String lang, String key) {

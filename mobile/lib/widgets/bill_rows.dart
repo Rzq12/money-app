@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/money.dart';
 import '../data/store.dart';
+import '../ui/icons.dart';
 import 'account_stack.dart' show hexColor;
 
 /// Transactions grouped under a heading per day, in the order given (newest first in practice).
@@ -57,15 +58,22 @@ class BillRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(children: [
-        // Drawn category icons come with the design system (Phase 2); a colour dot stands in for now.
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.16), shape: BoxShape.circle),
-          alignment: Alignment.center,
-          child: type == 'transfer'
-              ? Icon(Icons.swap_horiz, size: 18, color: color)
-              : Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        // The category's icon; a bank or e-wallet logo on the account sits in its corner, as on the web.
+        SizedBox(
+          width: 40,
+          height: 40,
+          child: Stack(clipBehavior: Clip.none, children: [
+            CatIcon(type == 'transfer' ? 'swap' : category?['icon'] as String? ?? categoryIcons[bill['categoryId']], color: type == 'transfer' ? const Color(0xff888888) : color, size: 40),
+            if (isBrand(from?['icon'] as String?))
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2)),
+                  child: CatIcon(from!['icon'] as String, size: 18, radius: 6),
+                ),
+              ),
+          ]),
         ),
         const SizedBox(width: 12),
         Expanded(

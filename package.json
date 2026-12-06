@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/icons.mjs && vite build",
     "check:icons": "node scripts/check-icons.mjs",
+    "check:flutter-icons": "node scripts/flutter-icons.mjs --check",
     "check:emoji": "node scripts/check-emoji.mjs",
     "build:dev": "node scripts/icons.mjs && vite build --mode development",
     "mobile:sync": "npm run build && cap sync",

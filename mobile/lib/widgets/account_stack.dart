@@ -4,6 +4,7 @@ import '../data/money.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../screens/account_screen.dart';
+import '../ui/icons.dart';
 
 /// Net assets and one card per account, stacked like a wallet with the same bounce as the web
 /// (BounceCards, vertical): the cards pop in one after another, each a little tilted, and only the
@@ -81,7 +82,7 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
           IconButton(
             key: const Key('toggleBalance'),
             tooltip: tr(lang, hidden ? 'showBalance' : 'hideBalance'),
-            icon: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+            icon: AppIcon(hidden ? 'eyeOff' : 'eye', size: 22),
             onPressed: () => widget.store.setSettings({'hideBalance': !hidden}),
           ),
         ]),
@@ -170,7 +171,7 @@ class _AccountCard extends StatelessWidget {
               ]),
               const Spacer(),
               Row(children: [
-                Icon(typeIcon(type), color: ink.withValues(alpha: 0.85), size: 22),
+                CatIcon(accountIcon(account), color: Colors.white, size: 32, iconColor: ink),
                 const SizedBox(width: 8),
                 // The starter accounts are named after their type; the label would only repeat it.
                 Expanded(child: Text(tr(lang, 'type_$type') == name ? '' : tr(lang, 'type_$type'), style: theme.textTheme.bodySmall?.copyWith(color: ink.withValues(alpha: 0.85)))),
@@ -184,19 +185,12 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-/// Icon for an account type (cash, debit, ...), with a bank for anything unknown.
-IconData typeIcon(String type) => _typeIcons[type] ?? Icons.account_balance_outlined;
-
-const _typeIcons = {
-  'cash': Icons.payments_outlined,
-  'debit': Icons.credit_card,
-  'credit': Icons.credit_score_outlined,
-  'ewallet': Icons.account_balance_wallet_outlined,
-  'invest': Icons.trending_up,
-  'receivable': Icons.call_received,
-  'payable': Icons.receipt_long_outlined,
-  'other': Icons.account_balance_outlined,
-};
+/// The account's own icon or logo, else the default for its type (DEFAULT_ICONS.walletTypes).
+String accountIcon(Rec account) {
+  final own = account['icon'] as String?;
+  if (own != null && own.isNotEmpty) return own;
+  return walletTypeIcons['${account['type']}'] ?? walletTypeIcons['other']!;
+}
 
 Color? hexColor(String? s) {
   if (s == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s)) return null;
