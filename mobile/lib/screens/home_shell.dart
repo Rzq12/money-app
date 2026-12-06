@@ -12,6 +12,7 @@ import 'bill_editor.dart';
 import 'ledger_screen.dart';
 import 'money_tools.dart';
 import 'settings_screen.dart';
+import 'tools_screens.dart';
 
 /// The signed-in app: the pages and the bottom navigation of src/App.jsx. Buku, Laporan, Catat (the
 /// accent button, which opens the bill editor), Dompet (Settings on its Dompet tab) and Lainnya (the
@@ -203,8 +204,9 @@ class _BottomNav extends StatelessWidget {
 
 /// The "Lainnya" menu: (page, icon, label key), one list per card.
 const hubNav = [
-  [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('debts', 'swapV', 'debts')],
-  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules')],
+  [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('portfolio', 'trend', 'portfolio'), ('debts', 'swapV', 'debts')],
+  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split')],
+  [('kpr', 'home', 'kpr'), ('pph', 'percent', 'pph')],
   [('settings', 'more', 'settings')],
 ];
 
@@ -222,6 +224,10 @@ class HubScreen extends StatelessWidget {
     'debts' => DebtsScreen(store: store),
     'recurring' => RecurringScreen(store: store),
     'rules' => RulesScreen(store: store),
+    'portfolio' => PortfolioScreen(store: store),
+    'split' => SplitScreen(store: store),
+    'kpr' => KprScreen(store: store),
+    'pph' => PphScreen(store: store),
     _ => SettingsScreen(store: store, engine: engine, auth: auth),
   };
 

@@ -288,6 +288,7 @@ void main() {
   testWidgets('settings and the account editor fit a 320-wide phone', (tester) async {
     final app = await open(tester, const [], const Size(320, 640));
     await key(tester, 'nav-more');
+    await reveal(tester, find.byKey(const Key('hubSettings'))); // below the tools on a short screen
     await key(tester, 'hubSettings');
     expect(tester.takeException(), isNull);
     await tap(tester, find.text('Mata uang'));

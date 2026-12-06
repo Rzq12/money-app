@@ -208,7 +208,8 @@ export function Portfolio() {
           <div className="stats card">
             <div><small>{t.pfValue}</small><b title={money(value, WHOLE)}>{statMoney(value)}</b></div>
             <div><small>{t.pfCost}</small><b title={money(cost, WHOLE)}>{statMoney(cost)}</b></div>
-            <div><small>{t.pfPl}</small><b className={pl < 0 ? 'neg' : ''} title={money(pl, WHOLE)}>{pl >= 0 ? '+' : ''}{statMoney(pl)}{cost > 0 ? ` (${pctText((pl / cost) * 100)})` : ''}</b></div>
+            {/* The percentage goes on its own line: a third of a phone is too narrow for both. */}
+            <div><small>{t.pfPl}</small><b className={pl < 0 ? 'neg' : ''} title={money(pl, WHOLE)}>{pl >= 0 ? '+' : ''}{statMoney(pl)}</b>{cost > 0 && <small className={pl < 0 ? 'neg' : ''}>{pctText((pl / cost) * 100)}</small>}</div>
           </div>
           {lp.tracked && (
             <div className="live-bar" role="status">
