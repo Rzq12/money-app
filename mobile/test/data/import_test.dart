@@ -82,6 +82,28 @@ void main() {
     expect([for (final c in rowsToCandidates(rows, records, settings).list) (c['type'], c['amount'])], [('expense', 25000.0), ('income', 5000000.0)]);
   });
 
+  test('Money+ bill export: header below the summary block, transfers between known accounts', () {
+    final recs = {
+      ...records,
+      'acc-bca': <String, Object?>{'id': 'acc-bca', 'kind': 'account', 'name': 'bca', 'currency': 'IDR'},
+      'acc-tab': <String, Object?>{'id': 'acc-tab', 'kind': 'account', 'name': 'tabungan', 'currency': 'IDR'},
+    };
+    const csv = '\uFEFFExport summary\nItem,Value\nLedger,utama\nExported at,2026-12-15 20:41:40\nBill count,4\n\n\nBill details\n'
+        'Date,Category,Amount,Type,Account,Member,Currency,Ledger,Note,Transfer to\n'
+        '2026-12-15 19:39:20,Food,14000,Expense,bca,Me,IDR,utama,makan malam,\n'
+        '2026-12-07 08:25:18,Salary,15000,Income,tabungan,Me,IDR,utama,,\n'
+        '2026-11-27 20:56:50,,2000000,Transfer,tabungan,,IDR,utama,,bca\n'
+        '2026-11-22 18:38:03,,3000,Transfer,transport,,IDR,utama,,bca\n';
+    final r = rowsToCandidates(parseCsv(csv), recs, settings);
+    expect([for (final c in r.list) (c['type'], c['amount'], c['categoryId'], c['accountId'], c['toAccountId'])], [
+      ('expense', 14000.0, 'cat-food', 'acc-bca', null),
+      ('income', 15000.0, 'cat-wage', 'acc-tab', null),
+      ('transfer', 2000000.0, null, 'acc-tab', 'acc-bca'),
+    ]);
+    expect(r.list.first['time'], at(2026, 12, 15, 19, 39));
+    expect(r.skipped, 1); // "transport" is no account here
+  });
+
   test('bad files give no rows instead of throwing; transfers are skipped', () {
     expect(rowsToCandidates(parseCsv('hello\nworld'), records, settings).list, isEmpty);
     expect(rowsToCandidates(const [], records, settings).list, isEmpty);
@@ -158,8 +180,11 @@ void main() {
     expect(lines.first, '﻿"date","type","category","account","to_account","member","amount","note","tags"');
     expect(lines[1], '"2026-11-01 12:00","transfer","","Tunai","Kartu debit","Diri sendiri","5","",""');
     expect(lines[2], '"2026-11-18 00:30","expense","Makan","Tunai","","Diri sendiri","25000","\'=1+1","a b"');
-    // And it reads back in.
+    // And it reads back in, the transfer between its two accounts too.
     final back = rowsToCandidates(parseCsv(exportCsv(recs, 'id')), defaultRecords(), settings).list;
-    expect(back.single['time'], at(2026, 11, 18, 0, 30));
+    expect([for (final c in back) (c['type'], c['time'], c['accountId'], c['toAccountId'])], [
+      ('transfer', at(2026, 11, 1), 'acc-cash', 'acc-bank'),
+      ('expense', at(2026, 11, 18, 0, 30), 'acc-cash', null),
+    ]);
   });
 }

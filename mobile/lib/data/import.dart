@@ -141,7 +141,23 @@ final _head = {
   'category': RegExp(r'(categor|kategori)', caseSensitive: false),
   'account': RegExp(r'^(account|akun|dompet|rekening)', caseSensitive: false),
   'tags': RegExp(r'^tag', caseSensitive: false),
+  'to': RegExp(r'^(to.?account|transfer.?to|ke.?akun|akun.?tujuan|tujuan)', caseSensitive: false),
 };
+
+/// The columns a header row names, or null when it names no date and no amount.
+Map<String, int>? _headCols(List<Object?> row) {
+  final head = row.map((x) => '$x'.trim()).toList();
+  final col = <String, int>{};
+  for (final MapEntry(:key, :value) in _head.entries) {
+    for (var j = 0; j < head.length; j++) {
+      if (value.hasMatch(head[j]) && !col.values.contains(j)) {
+        col[key] = j;
+        break;
+      }
+    }
+  }
+  return col['date'] != null && (col['amount'] != null || col['debit'] != null || col['credit'] != null) ? col : null;
+}
 
 Rec? _byName(Map<String, Rec> records, String kind, Object? text) {
   final low = '${text ?? ''}'.trim().toLowerCase();
@@ -174,26 +190,18 @@ Rec _candidate(Map<String, Rec> records, Map<String, Object?> settings, {require
 
 Object? _at(List<Object?> r, int? i) => i == null || i < 0 || i >= r.length ? null : r[i];
 
-/// Turns spreadsheet rows into bill candidates. Understands this app's own CSV export and the usual
-/// bank layouts (date + description + amount, or date + description + debit + credit).
+/// Turns spreadsheet rows into bill candidates. Understands this app's own CSV export, Money+ bill
+/// exports and the usual bank layouts (date + description + amount, or date + description + debit + credit).
 ({List<Rec> list, int skipped}) rowsToCandidates(List<List<Object?>> rows, Map<String, Rec> records, Map<String, Object?> settings) {
   if (rows.isEmpty) return (list: const [], skipped: 0);
-  final head = rows.first.map((x) => '$x'.trim()).toList();
-  final col = <String, int>{};
-  for (final MapEntry(:key, :value) in _head.entries) {
-    for (var j = 0; j < head.length; j++) {
-      if (value.hasMatch(head[j]) && !col.values.contains(j)) {
-        col[key] = j;
-        break;
-      }
-    }
-  }
-  var body = rows.sublist(1);
-  if (col['date'] == null || (col['amount'] == null && col['debit'] == null && col['credit'] == null)) {
+  // The header may sit below a summary block (Money+ exports start with "Export summary").
+  final at = rows.take(20).toList().indexWhere((r) => _headCols(r) != null);
+  final col = at >= 0 ? _headCols(rows[at])! : <String, int>{};
+  var body = rows.sublist(at + 1);
+  if (at < 0) {
     // No usable header: guess from the first row.
     body = rows;
     final r = rows.first;
-    col.clear();
     // A written date wins over a bare number, which may be an amount that only looks like a spreadsheet day.
     final written = r.indexWhere((x) => x is String && !RegExp(r'^\s*[\d.,]+\s*$').hasMatch(x) && parseDate(x) != null);
     col['date'] = written >= 0 ? written : r.indexWhere((x) => parseDate(x) != null);
@@ -226,8 +234,29 @@ Object? _at(List<Object?> r, int? i) => i == null || i < 0 || i >= r.length ? nu
       final d = dv.isNaN ? 0.0 : dv, c = cv.isNaN ? 0.0 : cv;
       n = c > 0 ? c : -d.abs();
     }
-    if (kind.contains('transfer') || time == null || n == 0 || n.isNaN) {
+    if (time == null || n == 0 || n.isNaN) {
       skipped++;
+      continue;
+    }
+    if (RegExp(r'transfer|pindah').hasMatch(kind)) {
+      // Kept only when both accounts are known and differ.
+      final from = _byName(records, 'account', _at(r, col['account'])), to = _byName(records, 'account', _at(r, col['to']));
+      if (from == null || to == null || from['id'] == to['id']) {
+        skipped++;
+        continue;
+      }
+      final note = '${_at(r, col['note']) ?? ''}'.trim();
+      list.add({
+        'time': time,
+        'type': 'transfer',
+        'amount': (n.abs() * 100).roundToDouble() / 100,
+        'note': note.length > 120 ? note.substring(0, 120) : note,
+        'categoryId': null,
+        'accountId': from['id'],
+        'toAccountId': to['id'],
+        'tags': <String>[],
+        'guessed': false,
+      });
       continue;
     }
     final String type;

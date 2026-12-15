@@ -26,7 +26,7 @@ export function ImportPage() {
   async function show({ list, skipped }, source) {
     const me = ++run.current;
     const seen = new Set(bills.map(looseKey));
-    const rows = list.filter((c) => c.categoryId && c.accountId && c.amount > 0).map((c, k) => {
+    const rows = list.filter((c) => (c.categoryId || c.type === 'transfer') && c.accountId && c.amount > 0).map((c, k) => {
       const lk = looseKey(c); const dup = seen.has(lk); seen.add(lk);
       return { ...c, key: k, dup, on: !dup };
     });
@@ -57,7 +57,7 @@ export function ImportPage() {
   function doImport() {
     const now = Date.now(); const picked = cands.filter((c) => c.on);
     run.current++;
-    if (!store.putMany(picked.map(({ on, dup, guessed, ai, key, ...c }) => ({ ...c, id: uid(), kind: 'bill', bookId: settings.bookId, memberId: 'mem-me', toAccountId: null, createdAt: now })))) return;
+    if (!store.putMany(picked.map(({ on, dup, guessed, ai, key, ...c }) => ({ ...c, id: uid(), kind: 'bill', bookId: settings.bookId, memberId: 'mem-me', toAccountId: c.toAccountId || null, createdAt: now })))) return;
     setCands(null); setText(''); setInfo({ ok: t.impDone.replace('{n}', picked.length) });
   }
   async function clean(group) {
@@ -92,10 +92,10 @@ export function ImportPage() {
               <label key={c.key} className="bill">
                 <input type="checkbox" className="check-in" checked={c.on} onChange={(e) => { const on = e.target.checked; setCands((list2) => list2.map((x) => (x.key === c.key ? { ...x, on } : x))); }} />
                 <span className="bill-main">
-                  <span className="bill-title">{c.note || nameOf(records[c.categoryId], lang)}</span>
-                  <span className="bill-sub">{dateText(c.time, lang)} · {nameOf(records[c.categoryId], lang)} · {nameOf(records[c.accountId], lang)}{c.dup ? ` · ${t.impDup}` : ''}{c.ai ? ` · ${t.impAiCat}` : ''}</span>
+                  <span className="bill-title">{c.note || billTitle(c, records, lang, t)}</span>
+                  <span className="bill-sub">{dateText(c.time, lang)} · {c.type === 'transfer' ? billTitle(c, records, lang, t) : `${nameOf(records[c.categoryId], lang)} · ${nameOf(records[c.accountId], lang)}`}{c.dup ? ` · ${t.impDup}` : ''}{c.ai ? ` · ${t.impAiCat}` : ''}</span>
                 </span>
-                <span className={`bill-amt ${c.type}`}>{c.type === 'expense' ? '-' : '+'}{formatMoney(c.amount, records[c.accountId]?.currency || settings.currency, lang)}</span>
+                <span className={`bill-amt ${c.type}`}>{c.type === 'expense' ? '-' : c.type === 'income' ? '+' : ''}{formatMoney(c.amount, records[c.accountId]?.currency || settings.currency, lang)}</span>
               </label>
             ))}
           </div>

@@ -286,6 +286,12 @@ const HEAD = {
   debit: /(debit|debet|keluar|pengeluaran|withdraw)/i, credit: /(kredit|credit|masuk|pemasukan|deposit)/i,
   note: /(note|catatan|keterangan|deskripsi|description|uraian|memo|berita|remark)/i, type: /^(type|tipe|jenis)/i,
   category: /(categor|kategori)/i, account: /^(account|akun|dompet|rekening)/i, tags: /^tag/i,
+  to: /^(to.?account|transfer.?to|ke.?akun|akun.?tujuan|tujuan)/i,
+};
+const headCols = (row) => {
+  const head = row.map((x) => String(x).trim()); const col = {};
+  for (const k of Object.keys(HEAD)) { const i = head.findIndex((h, j) => HEAD[k].test(h) && !Object.values(col).includes(j)); if (i >= 0) col[k] = i; }
+  return col.date != null && (col.amount != null || col.debit != null || col.credit != null) ? col : null;
 };
 const byRecordName = (records, kind, text) => {
   const low = String(text || '').trim().toLowerCase();
@@ -298,17 +304,16 @@ function candidate(records, settings, { time, type, amount, note, catName, accNa
   const acc = byRecordName(records, 'account', accName) || records[settings.lastAccountId] || live(records, 'account')[0];
   return { time, type, amount: Math.round(Math.abs(amount) * 100) / 100, note: String(note || '').trim().slice(0, 120), categoryId: cat?.id || null, accountId: acc?.id, tags: tags || [], guessed: !known };
 }
-// Turns spreadsheet rows into bill candidates. Understands this app's own CSV export and the usual
-// bank layouts (date + description + amount, or date + description + debit + credit).
+// Turns spreadsheet rows into bill candidates. Understands this app's own CSV export, Money+ bill
+// exports and the usual bank layouts (date + description + amount, or date + description + debit + credit).
 export function rowsToCandidates(rows, records, settings) {
   if (!rows.length) return { list: [], skipped: 0 };
-  const head = rows[0].map((x) => String(x).trim());
-  const col = {};
-  for (const k of Object.keys(HEAD)) { const i = head.findIndex((h, j) => HEAD[k].test(h) && !Object.values(col).includes(j)); if (i >= 0) col[k] = i; }
-  let body = rows.slice(1);
-  if (col.date == null || (col.amount == null && col.debit == null && col.credit == null)) { // no usable header: guess from the first row
-    body = rows; const r = rows[0];
-    for (const k of Object.keys(col)) delete col[k];
+  // The header may sit below a summary block (Money+ exports start with "Export summary").
+  const at = rows.slice(0, 20).findIndex((r) => headCols(r));
+  let col = at >= 0 ? headCols(rows[at]) : {};
+  let body = rows.slice(at + 1);
+  if (at < 0) { // no usable header: guess from the first row
+    body = rows; const r = rows[0]; col = {};
     // A written date wins over a bare number, which may be an amount that only looks like a spreadsheet day.
     const written = r.findIndex((x) => typeof x === 'string' && !/^\s*[\d.,]+\s*$/.test(x) && parseDate(x) != null);
     col.date = written >= 0 ? written : r.findIndex((x) => parseDate(x) != null);
@@ -324,7 +329,13 @@ export function rowsToCandidates(rows, records, settings) {
     let n; let type;
     if (col.amount != null) n = parseNumber(r[col.amount]);
     else { const d = parseNumber(r[col.debit]) || 0; const c = parseNumber(r[col.credit]) || 0; n = c > 0 ? c : -Math.abs(d); }
-    if (/transfer/.test(kind) || time == null || !n || Number.isNaN(n)) { skipped++; continue; }
+    if (time == null || !n || Number.isNaN(n)) { skipped++; continue; }
+    if (/transfer|pindah/.test(kind)) { // kept only when both accounts are known and differ
+      const from = byRecordName(records, 'account', r[col.account]); const to = byRecordName(records, 'account', r[col.to]);
+      if (!from || !to || from.id === to.id) { skipped++; continue; }
+      list.push({ time, type: 'transfer', amount: Math.round(Math.abs(n) * 100) / 100, note: String(r[col.note] ?? '').trim().slice(0, 120), categoryId: null, accountId: from.id, toAccountId: to.id, tags: [], guessed: false });
+      continue;
+    }
     if (/income|masuk|pemasukan|kredit|credit/.test(kind)) type = 'income';
     else if (/expense|keluar|pengeluaran|debit/.test(kind)) type = 'expense';
     else if (col.amount == null) type = n > 0 ? 'income' : 'expense';

@@ -98,7 +98,7 @@ class _ImportScreenState extends State<ImportScreen> {
     final seen = _bills.map(looseKey).toSet();
     final rows = <Rec>[];
     for (final c in found.list) {
-      if (c['categoryId'] == null || c['accountId'] == null || !(((c['amount'] as num?) ?? 0) > 0)) continue;
+      if ((c['categoryId'] == null && c['type'] != 'transfer') || c['accountId'] == null || !(((c['amount'] as num?) ?? 0) > 0)) continue;
       final k = looseKey(c);
       final dup = seen.contains(k);
       seen.add(k);
@@ -176,7 +176,7 @@ class _ImportScreenState extends State<ImportScreen> {
           'kind': 'bill',
           'bookId': _book(_store),
           'memberId': 'mem-me',
-          'toAccountId': null,
+          'toAccountId': c['toAccountId'],
           'createdAt': now,
         },
     ]);
@@ -279,13 +279,13 @@ class _ImportScreenState extends State<ImportScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${c['note'] ?? ''}'.isNotEmpty ? '${c['note']}' : nameOf(records[c['categoryId']], lang),
+                                  '${c['note'] ?? ''}'.isNotEmpty ? '${c['note']}' : _billTitle(c, records, lang),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 14, color: k.text),
                                 ),
                                 Text(
-                                  '${fmtDate(c['time'] as num, lang)} · ${nameOf(records[c['categoryId']], lang)} · ${nameOf(records[c['accountId']], lang)}${c['dup'] == true ? ' · ${tr(lang, 'impDup')}' : ''}${c['ai'] == true ? ' · ${tr(lang, 'impAiCat')}' : ''}',
+                                  '${fmtDate(c['time'] as num, lang)} · ${c['type'] == 'transfer' ? _billTitle(c, records, lang) : '${nameOf(records[c['categoryId']], lang)} · ${nameOf(records[c['accountId']], lang)}'}${c['dup'] == true ? ' · ${tr(lang, 'impDup')}' : ''}${c['ai'] == true ? ' · ${tr(lang, 'impAiCat')}' : ''}',
                                   key: Key('candSub-${c['key']}'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -300,7 +300,7 @@ class _ImportScreenState extends State<ImportScreen> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                '${c['type'] == 'expense' ? '-' : '+'}${money(c)}',
+                                '${c['type'] == 'expense' ? '-' : c['type'] == 'income' ? '+' : ''}${money(c)}',
                                 style: TextStyle(fontSize: 14, color: c['type'] == 'income' ? k.incText : k.text, fontFeatures: const [FontFeature.tabularFigures()]),
                               ),
                             ),
