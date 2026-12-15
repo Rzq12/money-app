@@ -91,6 +91,21 @@ describe('quick entry and import parsing', () => {
     const { list } = rowsToCandidates(rows, store.get().records, settings);
     expect(list.map((c) => [c.type, c.amount])).toEqual([['expense', 25000], ['income', 5000000]]);
   });
+  it('Money+ bill export: header below the summary block, transfers between known accounts', async () => {
+    const { store, rowsToCandidates, parseCsv } = await fresh();
+    store.putMany([{ id: 'acc-bca', kind: 'account', name: 'bca', currency: 'IDR' }, { id: 'acc-tab', kind: 'account', name: 'tabungan', currency: 'IDR' }]);
+    const csv = '\uFEFFExport summary\nItem,Value\nLedger,utama\nExported at,2026-12-15 20:41:40\nBill count,4\n\n\nBill details\n'
+      + 'Date,Category,Amount,Type,Account,Member,Currency,Ledger,Note,Transfer to\n'
+      + '2026-12-15 19:39:20,Food,14000,Expense,bca,Me,IDR,utama,makan malam,\n'
+      + '2026-12-07 08:25:18,Salary,15000,Income,tabungan,Me,IDR,utama,,\n'
+      + '2026-11-27 20:56:50,,2000000,Transfer,tabungan,,IDR,utama,,bca\n'
+      + '2026-11-22 18:38:03,,3000,Transfer,transport,,IDR,utama,,bca\n';
+    const { list, skipped } = rowsToCandidates(parseCsv(csv), store.get().records, settings);
+    expect(list.map((c) => [c.type, c.amount, c.categoryId, c.accountId, c.toAccountId ?? null])).toEqual([
+      ['expense', 14000, 'cat-food', 'acc-bca', null], ['income', 15000, 'cat-wage', 'acc-tab', null], ['transfer', 2000000, null, 'acc-tab', 'acc-bca']]);
+    expect(list[0].time).toBe(T(2026, 12, 15, 19, 39));
+    expect(skipped).toBe(1); // "transport" is no account here
+  });
   it('bad files give no rows instead of throwing', async () => {
     const { store, rowsToCandidates, parseCsv } = await fresh();
     expect(rowsToCandidates(parseCsv('hello\nworld'), store.get().records, settings).list).toEqual([]);
