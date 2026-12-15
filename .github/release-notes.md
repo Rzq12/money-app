@@ -1,0 +1,5 @@
+**Sebelum memperbarui dari Kasku+ 1.0.x:** buka aplikasi yang lama sekali saat terhubung ke internet, lalu tunggu sampai lencana sinkron menunjukkan "Tersinkron". Mulai versi 1.1, aplikasi Android dibangun ulang dengan Flutter. Aplikasi baru tidak bisa membaca perubahan yang belum terkirim di aplikasi lama. Data yang sudah tersinkron aman dan akan diunduh lagi setelah kamu masuk kembali. Foto struk hanya tersimpan di perangkat. Jika ingin menyimpannya, ekspor file cadangan dari aplikasi lama (Lainnya → Cadangan), lalu pulihkan di aplikasi baru.
+
+**Before updating from Kasku+ 1.0.x:** open the old app once while online and wait until the sync badge says "Synced". From 1.1 the Android app is rebuilt in Flutter, and the new app cannot read changes the old one has not sent yet. Synced data is safe and downloads again after you sign in again. Receipt photos stay on the device only. To keep them, export a backup from the old app (More → Backup), then restore it in the new one.
+
+Install `kasku-plus-<version>.apk` over the existing app. It is signed with the same key, so nothing needs uninstalling.

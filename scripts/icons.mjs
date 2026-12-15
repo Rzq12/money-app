@@ -54,8 +54,9 @@ function draw(size, opts = {}) {
 mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 for (const s of [192, 512]) writeFileSync(new URL(`../public/icon-${s}.png`, import.meta.url), draw(s));
 
-// Sources for `npm run mobile:assets` (@capacitor/assets), which renders every Android/iOS size from them.
-const res = (n) => new URL(`../resources/${n}`, import.meta.url);
+// Full-size sources of the app icon and splash for the Flutter app (mobile/branding). Its Android
+// launcher icons and splash images and its iOS icon were made from these; see MOBILE.md to remake them.
+const res = (n) => new URL(`../mobile/branding/${n}`, import.meta.url);
 mkdirSync(res(''), { recursive: true });
 writeFileSync(res('icon-only.png'), draw(1024, { aa: true }));
 writeFileSync(res('icon-foreground.png'), draw(1024, { scale: 0.62, bg: false, aa: true }));

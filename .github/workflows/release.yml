@@ -1,6 +1,11 @@
-# Publishes a signed Android APK as a GitHub Release when a version tag is pushed:
+# Publishes a signed Android APK of the Flutter app (mobile/) as a GitHub Release when a version tag
+# is pushed:
 #   git tag v1.2.0 && git push origin v1.2.0
 # The release "Kasku+ 1.2.0" then carries kasku-plus-1.2.0.apk, ready to download and install.
+#
+# The APK keeps the Capacitor app's id (com.kasku.plus) and is signed with the same keystore, so it
+# installs as an update over Kasku+ 1.0.x. Its versionCode must be higher than the last one released
+# (1.0.2 = 10002), so the first Flutter release is v1.1.0 or later.
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY   database the app connects to
@@ -22,58 +27,65 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    env:
-      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check secrets
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          URL: ${{ secrets.VITE_SUPABASE_URL }}
+          KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           missing=""
           [ -n "$KS" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
-          [ -n "$VITE_SUPABASE_URL" ] || missing="$missing VITE_SUPABASE_URL"
-          [ -n "$VITE_SUPABASE_ANON_KEY" ] || missing="$missing VITE_SUPABASE_ANON_KEY"
+          [ -n "$URL" ] || missing="$missing VITE_SUPABASE_URL"
+          [ -n "$KEY" ] || missing="$missing VITE_SUPABASE_ANON_KEY"
           if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
 
-      # v1.2.3 -> versionName 1.2.3, versionCode 10203 (always higher for a newer tag while each part stays below 100).
+      # v1.2.3 -> versionName 1.2.3, versionCode 10203 (always higher for a newer tag while each part
+      # stays below 100). 10002 was the last Capacitor release (1.0.2); Android refuses a lower code.
       - name: Version from tag
         id: v
         run: |
           name="${GITHUB_REF_NAME#v}"
           IFS=. read -r major minor patch <<< "$name"
           if [ "$minor" -ge 100 ] || [ "$patch" -ge 100 ]; then echo "::error::Minor and patch must be below 100"; exit 1; fi
+          code=$((major * 10000 + minor * 100 + patch))
+          if [ "$code" -le 10002 ]; then echo "::error::$name is not newer than the last Capacitor release (1.0.2)"; exit 1; fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "code=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-
-      - run: npm ci
-      - run: npm run mobile:sync
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
 
       - name: Build signed APK
-        working-directory: android
+        working-directory: mobile
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KASKU_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           KASKU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KASKU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KASKU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           echo "$KS" | base64 -d > "$KASKU_KEYSTORE_FILE"
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -PversionCode=${{ steps.v.outputs.code }} -PversionName=${{ steps.v.outputs.name }}
+          flutter build apk --release \
+            --build-name=${{ steps.v.outputs.name }} --build-number=${{ steps.v.outputs.code }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
           rm -f "$KASKU_KEYSTORE_FILE"
 
-      - name: Verify signature
+      # The APK must carry the release key (not the debug one) and the expected id and version.
+      - name: Verify signature and version
         run: |
-          apk=android/app/build/outputs/apk/release/app-release.apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+          if grep -q "CN=Android Debug" certs.txt; then echo "::error::The APK is signed with the debug key"; exit 1; fi
+          "$tools/aapt2" dump badging "$apk" | head -1 | tee badging.txt
+          grep -q "name='com.kasku.plus' versionCode='${{ steps.v.outputs.code }}' versionName='${{ steps.v.outputs.name }}'" badging.txt
           cp "$apk" "kasku-plus-${{ steps.v.outputs.name }}.apk"
           sha256sum "kasku-plus-${{ steps.v.outputs.name }}.apk" > "kasku-plus-${{ steps.v.outputs.name }}.apk.sha256"
 
@@ -85,4 +97,5 @@ jobs:
             "kasku-plus-${{ steps.v.outputs.name }}.apk" \
             "kasku-plus-${{ steps.v.outputs.name }}.apk.sha256" \
             --title "Kasku+ ${{ steps.v.outputs.name }}" \
+            --notes-file .github/release-notes.md \
             --generate-notes

@@ -18,8 +18,7 @@ Aplikasi catatan keuangan pribadi: pemasukan, pengeluaran, dompet/rekening, anal
 | Bagian | Stack |
 | --- | --- |
 | Web | React 18, Vite 5, Vitest |
-| Mobile (sekarang) | Capacitor 8, membungkus kode web jadi app Android & iOS |
-| Mobile (migrasi) | Flutter, di folder [`mobile/`](mobile/README.md) |
+| Mobile | Flutter (Android & iOS), di folder [`mobile/`](mobile/README.md); sampai versi 1.0.2 memakai Capacitor |
 | Backend | Supabase: Postgres, Auth, Edge Functions (`ai`, `quotes`) |
 
 ## Mulai
@@ -44,7 +43,7 @@ Untuk build produksi, buat juga `.env.production` berisi DB prod. Kedua file `.e
 | `npm test` | Jalankan test (Vitest) |
 | `npm run check:icons` / `npm run check:emoji` | Cek ikon dan pemakaian emoji |
 
-Perintah Android/iOS (Capacitor), rilis APK, dan CI dijelaskan di [MOBILE.md](MOBILE.md).
+Aplikasi Android/iOS (Flutter), rilis APK, dan CI dijelaskan di [MOBILE.md](MOBILE.md).
 
 ## Supabase
 
@@ -57,12 +56,10 @@ Perintah Android/iOS (Capacitor), rilis APK, dan CI dijelaskan di [MOBILE.md](MO
 ```
 src/           Kode web React (layar, store lokal, sinkron, i18n)
 tests/         Test Vitest
-mobile/        Aplikasi Flutter (pengganti Capacitor)
-android/ ios/  Proyek native Capacitor
+mobile/        Aplikasi Flutter untuk Android & iOS
 supabase/      Migrasi database dan Edge Functions
 scripts/       Pembuat dan pengecek ikon
 public/        Manifest PWA, service worker, ikon
-resources/     Sumber ikon & splash untuk mobile
 docs/          Rencana dan catatan desain
 ```
 

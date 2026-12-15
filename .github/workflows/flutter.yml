@@ -5,10 +5,10 @@ name: Flutter
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml']
+    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml', '.github/workflows/release.yml']
   push:
     branches: [main]
-    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml']
+    paths: ['mobile/**', 'src/icons.js', 'src/ui.jsx', 'src/brands/**', 'scripts/flutter-icons.mjs', '.github/workflows/flutter.yml', '.github/workflows/release.yml']
 
 defaults:
   run:
@@ -39,6 +39,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter build apk --debug --dart-define=SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # The release configuration (signing, minify, resources) builds too; without the keystore
+      # secrets it falls back to the debug key, so this only checks that it compiles.
+      - run: flutter build apk --release --build-name=1.1.0 --build-number=10100
       - uses: actions/upload-artifact@v4
         with:
           name: kasku-flutter-debug-apk
