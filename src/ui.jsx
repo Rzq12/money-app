@@ -20,7 +20,6 @@ export function useLiveAnchor() {
   }), []);
   return [st.at, set];
 }
-import { pushDialog } from './native.js';
 import { iconShapes, iconName, iconsByGroup, brandsByGroup, BRAND_MAP, ICON_GROUPS, DEFAULT_ICONS } from './icons.js';
 
 // Logo files by key; Vite turns each into a bundled URL, so they load offline in the app too.
@@ -216,8 +215,7 @@ function useDialogFocus(open, onClose) {
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     };
     el.addEventListener('keydown', k);
-    const unBack = pushDialog(() => close.current?.()); // Android back button
-    return () => { el.removeEventListener('keydown', k); unBack(); prev?.focus?.(); };
+    return () => { el.removeEventListener('keydown', k); prev?.focus?.(); };
   }, [open]);
   return ref;
 }

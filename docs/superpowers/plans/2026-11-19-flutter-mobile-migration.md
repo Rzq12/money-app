@@ -22,7 +22,9 @@ The migration covers several independent subsystems, so it is split into five pl
 | 4. Tools | Budgets, Goals, Debts, Recurring, Rules, Portfolio + quotes, Split, KPR, PPh 21, Import (CSV/XLSX), Backup/Restore (share sheet + file picker, same JSON v3 format), receipt photos stored as local files, AI chat + ChatBubble through the `ai` Edge Function | `…-flutter-phase4-tools.md` |
 | 5. Cutover | Release workflow builds the Flutter APK with the **same applicationId `com.kasku.plus` and the same keystore**, so it installs as an update over the Capacitor APK; iOS bundle id stays `com.kasku.plus`; remove `android/`, `ios/`, `capacitor.config.json`, `@capacitor/*` deps and `src/native.js`; rewrite `MOBILE.md` | `…-flutter-phase5-cutover.md` |
 
-**Cutover risk (Phase 5):** The Capacitor app keeps unsynced edits in WebView `localStorage`, and the Flutter app cannot read it. Synced data is safe because the Flutter app pulls everything after sign-in. Before Phase 5 ships, the last Capacitor release notes must tell users to open the app online once, so pending changes reach the server, before updating.
+**Status (2026-12-15):** Phases 1 to 4 are merged (PRs #11 to #25). Phase 5 is in `…-flutter-phase5-cutover.md`.
+
+**Cutover risk (Phase 5):** The Capacitor app keeps unsynced edits in WebView `localStorage`, and the Flutter app cannot read it. Synced data is safe because the Flutter app pulls everything after sign-in. Before Phase 5 ships, the last Capacitor release notes must tell users to open the app online once, so pending changes reach the server, before updating. Done as `.github/release-notes.md`, which every release made by `release.yml` starts with, since users read the release page before they download the new APK.
 
 ## Global Constraints
 

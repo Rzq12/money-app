@@ -3,10 +3,12 @@ import { store, useStore, live, nameOf, uid } from './store.js';
 import { useT, CatIcon, Icon, Sheet, Segmented, IconPicker, confirmAsk, reduceMotion, useSlideDir } from './ui.jsx';
 import { useSync, signIn, signUp, resetPassword, signOut, syncNow, configured } from './sync.js';
 import { Logo } from './ui.jsx';
-import { saveFile } from './native.js';
 
-// Browser download on the web, share sheet in the Android/iOS apps.
-export const download = (blob, name) => saveFile(blob, name);
+// Saves a file through the browser's download.
+export function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 
 export function SyncBadge() {
   const t = useT(); const { cfg, status } = useSync();

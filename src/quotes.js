@@ -1,13 +1,10 @@
 // Live prices for the portfolio, from Yahoo Finance's chart endpoint (no API key).
 // Yahoo sends no CORS header, so the route depends on where the app runs:
-//   Android/iOS  → straight to Yahoo through CapacitorHttp (native networking, no CORS)
 //   vite dev     → the /yahoo proxy in vite.config.js
 //   built web    → the `quotes` Supabase Edge Function
-import { CapacitorHttp } from '@capacitor/core';
-import { isNative } from './native.js';
+// (The Flutter app on Android/iOS calls Yahoo directly: mobile/lib/data/quotes.dart.)
 import { supabaseUrl, supabaseKey, configured } from './sync.js';
 
-const YAHOO = 'https://query1.finance.yahoo.com';
 const chartPath = (sym) => `/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=1d`;
 const TROY_OUNCE_GRAMS = 31.1034768;
 
@@ -45,12 +42,6 @@ function readMeta(json) {
 }
 
 async function getJson(path) {
-  if (isNative) {
-    const r = await CapacitorHttp.get({ url: YAHOO + path, connectTimeout: 15000, readTimeout: 15000 });
-    if (r.status === 404) return null;
-    if (r.status >= 400) throw new Error(`http ${r.status}`);
-    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
-  }
   const r = await fetch(`/yahoo${path}`, { signal: AbortSignal.timeout(15000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`http ${r.status}`);
@@ -62,7 +53,7 @@ async function getJson(path) {
 export async function fetchQuotes(symbols) {
   const list = [...new Set(symbols.filter(Boolean))];
   if (!list.length) return {};
-  if (!isNative && !import.meta.env.DEV) {
+  if (!import.meta.env.DEV) {
     if (!configured) throw new Error('not_configured');
     const r = await fetch(`${supabaseUrl}/functions/v1/quotes`, {
       method: 'POST', signal: AbortSignal.timeout(20000),
@@ -93,7 +84,7 @@ export async function searchSymbols(type, text) {
   const keep = SEARCH_FILTER[type];
   if (q.length < 2 || !keep) return [];
   let found;
-  if (!isNative && !import.meta.env.DEV) {
+  if (!import.meta.env.DEV) {
     if (!configured) throw new Error('not_configured');
     const r = await fetch(`${supabaseUrl}/functions/v1/quotes`, {
       method: 'POST', signal: AbortSignal.timeout(15000),
