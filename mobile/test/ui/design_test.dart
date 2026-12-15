@@ -11,6 +11,7 @@ import 'package:kasku_plus/ui/period_nav.dart';
 import 'package:kasku_plus/ui/segmented.dart';
 import 'package:kasku_plus/ui/sheet.dart';
 import 'package:kasku_plus/ui/tokens.dart';
+import 'package:kasku_plus/widgets/ledger_parts.dart';
 import 'package:material_ui/material_ui.dart' hide Key, Text;
 
 Widget app(Widget child, {bool dark = false}) =>
@@ -112,6 +113,32 @@ void main() {
       await tester.tap(find.byTooltip('Sebelumnya'));
       await tester.pump();
       expect(tester.widget<Text>(find.byKey(const Key('periodLabel'))).data, 'November 2026');
+    });
+
+    testWidgets('LedgerHero keeps the month label full size on a phone', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(dark: false, accent: '#f06292'),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LedgerHero(
+              anchor: DateTime(2026, 10),
+              onAnchor: (_) {},
+              onSearch: () {},
+              exp: 0,
+              inc: 0,
+              budget: null,
+              lang: 'id',
+              money: (v, {whole = false, compact = false}) => 'Rp $v',
+            ),
+          ),
+        ),
+      ));
+      // Drawn at full size, the label is at least the web's 124px wide; squeezed, it shrank to ~44px.
+      // getRect, not getSize: only the on-screen rect shows the FittedBox's scale.
+      expect(tester.getRect(find.byKey(const Key('periodLabel'))).width, greaterThanOrEqualTo(124));
     });
 
     testWidgets('showKaskuSheet shows the title and actions, and the close button closes it', (tester) async {

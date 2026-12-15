@@ -59,6 +59,8 @@ class LedgerHero extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            // No Spacer here: a Spacer would take half the free width and squeeze the month label.
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
                 child: Transform.translate(
@@ -66,7 +68,6 @@ class LedgerHero extends StatelessWidget {
                   child: PeriodNav(unit: PeriodUnit.month, anchor: anchor, onChanged: onAnchor, lang: lang),
                 ),
               ),
-              const Spacer(),
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: t.surface,
