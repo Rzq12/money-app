@@ -47,6 +47,28 @@ void main() {
     expect(s.auth.session, isNull);
   });
 
+  test('verifySignup sends the e-mail code and stores the session', () async {
+    final s = setup((r) async => json(200, tokenBody));
+    await s.auth.verifySignup('e', '172874');
+    expect(s.store.saved?.userId, 'u1');
+    final req = s.sent.single;
+    expect(req.url.toString(), 'https://x.supabase.co/auth/v1/verify');
+    expect(jsonDecode(req.body), {'type': 'signup', 'email': 'e', 'token': '172874'});
+  });
+
+  test('a wrong sign-up code throws and keeps the user signed out', () async {
+    final s = setup((r) async => json(403, '{"code":403,"error_code":"otp_expired","msg":"Token has expired or is invalid"}'));
+    await expectLater(s.auth.verifySignup('e', '000000'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'otp_expired')));
+    expect(s.auth.session, isNull);
+  });
+
+  test('resendSignup asks for a new sign-up e-mail', () async {
+    final s = setup((r) async => json(200, '{}'));
+    await s.auth.resendSignup('e');
+    expect(s.sent.single.url.path, '/auth/v1/resend');
+    expect(jsonDecode(s.sent.single.body), {'type': 'signup', 'email': 'e'});
+  });
+
   test('error message comes from msg', () async {
     final s = setup((r) async => json(400, '{"msg":"Invalid login credentials","error_code":"invalid_credentials"}'));
     await expectLater(

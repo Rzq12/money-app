@@ -116,6 +116,15 @@ class Auth extends ChangeNotifier {
     return _session;
   }
 
+  /// Confirms a new account with the code from the sign-up e-mail and signs in.
+  Future<Session> verifySignup(String email, String code) async {
+    await _keep(await _api.call('/auth/v1/verify', method: 'POST', auth: false, body: {'type': 'signup', 'email': email, 'token': code}));
+    return _session!;
+  }
+
+  /// Sends the sign-up e-mail (with a new code) again.
+  Future<void> resendSignup(String email) => _api.call('/auth/v1/resend', method: 'POST', auth: false, body: {'type': 'signup', 'email': email});
+
   Future<void> recover(String email) => _api.call('/auth/v1/recover', method: 'POST', auth: false, body: {'email': email});
 
   Future<void> signOut() async {

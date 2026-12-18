@@ -134,6 +134,14 @@ export async function signUp(email, password) {
   await afterSignIn(d);
   return 'ok';
 }
+// Confirms a new account with the code from the sign-up e-mail, then signs in.
+export async function verifySignup(email, code) {
+  await afterSignIn(await api('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'signup', email, token: code } }));
+}
+// Sends the sign-up e-mail (with a new code) again.
+export async function resendSignup(email) {
+  await api('/auth/v1/resend', { method: 'POST', auth: false, body: { type: 'signup', email } });
+}
 export async function resetPassword(email) {
   await api('/auth/v1/recover', { method: 'POST', auth: false, body: { email } });
 }

@@ -8,7 +8,7 @@ Status: ✅ same on both · 🟡 partly on mobile · ❌ web only
 
 | # | Feature (web source) | Web | Mobile | Gap on mobile |
 |---|---|---|---|---|
-| 1 | Sign in, sign up, reset password (`More.jsx` AuthScreen) | ✅ | ✅ | — |
+| 1 | Sign in, sign up with the e-mail code, reset password (`More.jsx` AuthScreen) | ✅ | ✅ | — |
 | 2 | Sync with Supabase, sync badge (`sync.js`) | ✅ | ✅ | — |
 | 3 | Account cards, net assets, hide balances (`Wallet.jsx`) | ✅ | ✅ | — |
 | 4 | Account detail (`Wallet.jsx` AccountDetail) | ✅ | ✅ | — |
