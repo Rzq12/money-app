@@ -714,6 +714,8 @@ label.bill { cursor: pointer; }
 .auth-card { width: 100%; max-width: 380px; background: var(--surface); box-shadow: var(--e4); border-radius: var(--r-lg); padding: 28px 24px; display: flex; flex-direction: column; gap: 14px; }
 .auth-card h1 { margin: 4px 0 0; font-size: 24px; line-height: 32px; letter-spacing: -.96px; }
 .auth-card .btn.primary { height: 44px; }
+.auth-card .field input.otp { height: 52px; font: 500 22px/1 var(--mono); letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+.auth-links .text-btn:disabled { opacity: .5; }
 .auth-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 -10px; }
 
 /* AI */

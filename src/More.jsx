@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { store, useStore, live, nameOf, uid } from './store.js';
 import { useT, CatIcon, Icon, Sheet, Segmented, IconPicker, confirmAsk, reduceMotion, useSlideDir } from './ui.jsx';
-import { useSync, signIn, signUp, resetPassword, signOut, syncNow, configured } from './sync.js';
+import { useSync, signIn, signUp, verifySignup, resendSignup, resetPassword, signOut, syncNow, configured } from './sync.js';
 import { Logo } from './ui.jsx';
 
 // Saves a file through the browser's download.
@@ -44,11 +44,12 @@ export function SyncSheet({ onClose }) {
   );
 }
 
-// Shown instead of the app until someone signs in.
+// Shown instead of the app until someone signs in. A new account is confirmed here with the
+// code from the sign-up e-mail ('verify'), so nobody has to leave the app to open the link.
 export function AuthScreen() {
   const t = useT();
   const [mode, setMode] = useState('in');
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   // A failed attempt shakes the card once (M37). It runs on the element, so the fields keep focus.
   const card = useRef(null);
@@ -56,40 +57,62 @@ export function AuthScreen() {
     setMsg({ err });
     if (!reduceMotion()) card.current?.animate([{ transform: 'none' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 360, easing: 'ease-in-out' });
   };
+  const go = (m, next = null) => { setMode(m); setMsg(next); setCode(''); };
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const explain = (e) => (/invalid login|invalid_credentials/i.test(e.message) ? t.authBad
-    : /not confirmed/i.test(e.message) ? t.authUnconfirmed
+    : /otp_expired|token has expired|invalid/i.test(`${e.code} ${e.message}`) && mode === 'verify' ? t.authCodeBad
       : /already registered|already exists/i.test(e.message) ? t.authExists
         : e.status === 429 ? t.authTooMany : e.message);
   async function submit(e) {
     e.preventDefault(); setMsg(null);
     if (offline) return fail(t.authOffline);
-    if (mode !== 'reset' && pw.length < 8) return fail(t.authShort);
+    if ((mode === 'in' || mode === 'up') && pw.length < 8) return fail(t.authShort);
+    if (mode === 'verify' && code.length < 6) return fail(t.authCodeShort);
     setBusy(true);
     try {
       if (mode === 'in') await signIn(email.trim(), pw);
-      else if (mode === 'up') { if ((await signUp(email.trim(), pw)) === 'confirm') setMsg({ ok: t.authCheckMail }); }
+      else if (mode === 'up') { if ((await signUp(email.trim(), pw)) === 'confirm') go('verify'); }
+      else if (mode === 'verify') await verifySignup(email.trim(), code);
       else { await resetPassword(email.trim()); setMsg({ ok: t.authResetSent }); }
-    } catch (err) { fail(explain(err)); }
+    } catch (err) {
+      // Signing in to an account that was never confirmed: send a fresh code and ask for it.
+      if (mode === 'in' && /not confirmed/i.test(`${err.code} ${err.message}`)) {
+        await resendSignup(email.trim()).catch(() => {});
+        go('verify', { ok: t.authUnconfirmed });
+      } else fail(explain(err));
+    }
+    setBusy(false);
+  }
+  async function resend() {
+    setMsg(null); setBusy(true);
+    // The old code no longer works once a new one is sent, so the field starts empty again.
+    try { await resendSignup(email.trim()); setCode(''); setMsg({ ok: t.codeResent }); } catch (err) { fail(explain(err)); }
     setBusy(false);
   }
   if (!configured) {
     return <div className="auth"><div className="auth-card"><Logo /><h1>{t.appName}</h1><p className="err" role="alert">{t.notConfigured}</p></div></div>;
   }
+  const title = { up: t.signUpTitle, reset: t.resetTitle, verify: t.verifyTitle, in: t.signInTitle }[mode];
+  const intro = mode === 'reset' ? t.resetIntro : mode === 'verify' ? t.verifyIntro.replace('{email}', email.trim()) : t.authIntro;
+  const action = { up: t.signUp, reset: t.resetSend, verify: t.verifySend, in: t.signIn }[mode];
   return (
     <div className="auth">
       <form ref={card} className="auth-card" onSubmit={submit}>
         <Logo />
-        <h1>{mode === 'up' ? t.signUpTitle : mode === 'reset' ? t.resetTitle : t.signInTitle}</h1>
-        <p className="hint">{mode === 'reset' ? t.resetIntro : t.authIntro}</p>
-        <label className="field"><span>{t.email}</span><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus /></label>
-        {mode !== 'reset' && <label className="field"><span>{t.password}</span><input type="password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'up' ? 'new-password' : 'current-password'} /></label>}
+        <h1>{title}</h1>
+        <p className="hint">{intro}</p>
+        {mode === 'verify'
+          ? <label className="field"><span>{t.code}</span><input className="otp" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={10} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" autoFocus /></label>
+          : <label className="field"><span>{t.email}</span><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus /></label>}
+        {(mode === 'in' || mode === 'up') && <label className="field"><span>{t.password}</span><input type="password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'up' ? 'new-password' : 'current-password'} /></label>}
         {msg && <p className={msg.err ? 'err' : 'ok-msg'} role={msg.err ? 'alert' : 'status'}>{msg.err || msg.ok}</p>}
-        <button className="btn primary" type="submit" disabled={busy}>{busy && <span className="spin" aria-hidden="true" />}{busy ? t.syncing : mode === 'up' ? t.signUp : mode === 'reset' ? t.resetSend : t.signIn}</button>
+        <button className="btn primary" type="submit" disabled={busy}>{busy && <span className="spin" aria-hidden="true" />}{busy ? t.syncing : action}</button>
         <div className="auth-links">
-          {mode !== 'in' && <button type="button" className="text-btn" onClick={() => { setMode('in'); setMsg(null); }}>{t.haveAccount}</button>}
-          {mode !== 'up' && <button type="button" className="text-btn" onClick={() => { setMode('up'); setMsg(null); }}>{t.noAccount}</button>}
-          {mode === 'in' && <button type="button" className="text-btn" onClick={() => { setMode('reset'); setMsg(null); }}>{t.forgot}</button>}
+          {mode === 'verify' && <button type="button" className="text-btn" disabled={busy} onClick={resend}>{t.resendCode}</button>}
+          {mode === 'verify' && <button type="button" className="text-btn" onClick={() => go('up')}>{t.changeEmail}</button>}
+          {mode !== 'in' && <button type="button" className="text-btn" onClick={() => go('in')}>{t.haveAccount}</button>}
+          {(mode === 'in' || mode === 'reset') && <button type="button" className="text-btn" onClick={() => go('up')}>{t.noAccount}</button>}
+          {mode === 'in' && <button type="button" className="text-btn" onClick={() => go('reset')}>{t.forgot}</button>}
         </div>
       </form>
     </div>

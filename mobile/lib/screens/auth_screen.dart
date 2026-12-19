@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -10,9 +11,10 @@ import '../sync/api.dart';
 import '../sync/session.dart';
 import '../sync/sync.dart';
 
-enum _Mode { signIn, signUp, reset }
+enum _Mode { signIn, signUp, verify, reset }
 
-/// Sign in, sign up or reset the password, as AuthScreen in src/More.jsx.
+/// Sign in, sign up or reset the password, as AuthScreen in src/More.jsx. A new account is
+/// confirmed here with the code from the sign-up e-mail ([_Mode.verify]).
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.auth, required this.engine, required this.lang});
   final Auth auth;
@@ -26,6 +28,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _code = TextEditingController();
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
   String? _error;
@@ -37,45 +40,35 @@ class _AuthScreenState extends State<AuthScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _code.dispose();
     super.dispose();
   }
+
+  void _go(_Mode m, {String? ok}) => setState(() {
+        _mode = m;
+        _error = null;
+        _ok = ok;
+        _code.clear();
+      });
 
   String _explain(ApiException e) {
     final m = '${e.message} ${e.code ?? ''}';
     if (RegExp('invalid login|invalid_credentials', caseSensitive: false).hasMatch(m)) return t('authBad');
-    if (RegExp('not confirmed', caseSensitive: false).hasMatch(m)) return t('authUnconfirmed');
+    if (_mode == _Mode.verify && RegExp('otp_expired|token has expired|invalid', caseSensitive: false).hasMatch(m)) return t('authCodeBad');
     if (RegExp('already registered|already exists', caseSensitive: false).hasMatch(m)) return t('authExists');
     if (e.status == 429) return t('authTooMany');
     return e.message;
   }
 
-  Future<void> _submit() async {
+  /// Runs [action], turning its failures into the message under the fields.
+  Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _error = null;
       _ok = null;
+      _busy = true;
     });
-    if (!widget.engine.configured) return setState(() => _error = t('notConfigured'));
-    final email = _email.text.trim();
-    final pw = _password.text;
-    if (_mode != _Mode.reset && pw.length < 8) return setState(() => _error = t('authShort'));
-    setState(() => _busy = true);
     try {
-      switch (_mode) {
-        case _Mode.signIn:
-          await widget.engine.afterSignIn(await widget.auth.signIn(email, pw));
-        case _Mode.signUp:
-          final s = await widget.auth.signUp(email, pw);
-          if (s == null) {
-            _ok = t('authCheckMail');
-            _mode = _Mode.signIn;
-          } else {
-            await widget.engine.afterSignIn(s);
-          }
-        case _Mode.reset:
-          await widget.auth.recover(email);
-          _ok = t('authResetSent');
-          _mode = _Mode.signIn;
-      }
+      await action();
     } on StorageFullException {
       // The app-wide storage notice already says what happened; the user stays signed out.
       _error = null;
@@ -93,11 +86,62 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _submit() async {
+    if (!widget.engine.configured) return setState(() => _error = t('notConfigured'));
+    final email = _email.text.trim();
+    final pw = _password.text;
+    if ((_mode == _Mode.signIn || _mode == _Mode.signUp) && pw.length < 8) return setState(() => _error = t('authShort'));
+    if (_mode == _Mode.verify && _code.text.length < 6) return setState(() => _error = t('authCodeShort'));
+    await _run(() async {
+      switch (_mode) {
+        case _Mode.signIn:
+          try {
+            await widget.engine.afterSignIn(await widget.auth.signIn(email, pw));
+          } on ApiException catch (e) {
+            if (!RegExp('not confirmed', caseSensitive: false).hasMatch('${e.message} ${e.code ?? ''}')) rethrow;
+            // An account that was never confirmed: send a fresh code and ask for it.
+            try {
+              await widget.auth.resendSignup(email);
+            } catch (_) {
+              // The code from the first e-mail may still work.
+            }
+            _go(_Mode.verify, ok: t('authUnconfirmed'));
+          }
+        case _Mode.signUp:
+          final s = await widget.auth.signUp(email, pw);
+          if (s == null) {
+            _go(_Mode.verify);
+          } else {
+            await widget.engine.afterSignIn(s);
+          }
+        case _Mode.verify:
+          await widget.engine.afterSignIn(await widget.auth.verifySignup(email, _code.text));
+        case _Mode.reset:
+          await widget.auth.recover(email);
+          _ok = t('authResetSent');
+          _mode = _Mode.signIn;
+      }
+    });
+  }
+
+  Future<void> _resend() => _run(() async {
+        await widget.auth.resendSignup(_email.text.trim());
+        // The old code no longer works once a new one is sent, so the field starts empty again.
+        _code.clear();
+        _ok = t('codeResent');
+      });
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = switch (_mode) { _Mode.signIn => t('signInTitle'), _Mode.signUp => t('signUpTitle'), _Mode.reset => t('resetTitle') };
-    final action = switch (_mode) { _Mode.signIn => t('signIn'), _Mode.signUp => t('signUp'), _Mode.reset => t('resetSend') };
+    final title = switch (_mode) { _Mode.signIn => t('signInTitle'), _Mode.signUp => t('signUpTitle'), _Mode.verify => t('verifyTitle'), _Mode.reset => t('resetTitle') };
+    final action = switch (_mode) { _Mode.signIn => t('signIn'), _Mode.signUp => t('signUp'), _Mode.verify => t('verifySend'), _Mode.reset => t('resetSend') };
+    final intro = switch (_mode) {
+      _Mode.reset => t('resetIntro'),
+      _Mode.verify => t('verifyIntro').replaceAll('{email}', _email.text.trim()),
+      _ => t('authIntro'),
+    };
+    final hasPassword = _mode == _Mode.signIn || _mode == _Mode.signUp;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -109,17 +153,31 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(title, style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 8),
-                  Text(_mode == _Mode.reset ? t('resetIntro') : t('authIntro'), style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  Text(intro, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                   const SizedBox(height: 24),
-                  TextField(
-                    key: const Key('email'),
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    autocorrect: false,
-                    decoration: InputDecoration(labelText: t('email'), border: const OutlineInputBorder()),
-                  ),
-                  if (_mode != _Mode.reset) ...[
+                  if (_mode == _Mode.verify)
+                    TextField(
+                      key: const Key('code'),
+                      controller: _code,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall?.copyWith(letterSpacing: 8, fontFeatures: const [FontFeature.tabularFigures()]),
+                      decoration: InputDecoration(labelText: t('code'), border: const OutlineInputBorder()),
+                      onSubmitted: (_) => _submit(),
+                    )
+                  else
+                    TextField(
+                      key: const Key('email'),
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      autocorrect: false,
+                      decoration: InputDecoration(labelText: t('email'), border: const OutlineInputBorder()),
+                    ),
+                  if (hasPassword) ...[
                     const SizedBox(height: 12),
                     TextField(
                       key: const Key('password'),
@@ -140,11 +198,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 20),
                   FilledButton(key: const Key('submit'), onPressed: _busy ? null : _submit, child: Text(action)),
                   const SizedBox(height: 8),
-                  if (_mode == _Mode.signIn) TextButton(onPressed: () => setState(() => _mode = _Mode.reset), child: Text(t('forgot'))),
-                  TextButton(
-                    onPressed: () => setState(() => _mode = _mode == _Mode.signUp ? _Mode.signIn : _Mode.signUp),
-                    child: Text(_mode == _Mode.signUp ? t('haveAccount') : t('noAccount')),
-                  ),
+                  if (_mode == _Mode.verify) ...[
+                    TextButton(key: const Key('resend'), onPressed: _busy ? null : _resend, child: Text(t('resendCode'))),
+                    TextButton(onPressed: () => _go(_Mode.signUp), child: Text(t('changeEmail'))),
+                  ],
+                  if (_mode == _Mode.signIn) TextButton(onPressed: () => _go(_Mode.reset), child: Text(t('forgot'))),
+                  if (_mode != _Mode.signIn) TextButton(onPressed: () => _go(_Mode.signIn), child: Text(t('haveAccount'))),
+                  if (_mode == _Mode.signIn || _mode == _Mode.reset) TextButton(onPressed: () => _go(_Mode.signUp), child: Text(t('noAccount'))),
                 ]),
               ),
             ),

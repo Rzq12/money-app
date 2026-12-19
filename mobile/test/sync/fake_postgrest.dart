@@ -18,6 +18,9 @@ class FakePostgrest {
   /// Every PostgREST call answers 401 while set (expired / revoked token).
   bool unauthorized = false;
 
+  /// The code the sign-up e-mail carries; /auth/v1/verify accepts only this one.
+  String signupCode = '172874';
+
   /// Access tokens the server rejects with 401 (a refresh issues a new one).
   final Set<String> revoked = {};
   int _refreshes = 0;
@@ -76,6 +79,12 @@ class FakePostgrest {
       final user = ((jsonDecode(req.body) as Map)['refresh_token'] as String).replaceFirst('r-', '');
       _refreshes++;
       return _json(200, {'access_token': '$user#$_refreshes', 'refresh_token': 'r-$user', 'expires_in': 3600, 'user': {'id': user, 'email': user}});
+    }
+    if (path == '/auth/v1/verify') {
+      final b = jsonDecode(req.body) as Map;
+      if (b['token'] != signupCode) return _json(403, {'code': 403, 'error_code': 'otp_expired', 'msg': 'Token has expired or is invalid'});
+      final email = b['email'] as String;
+      return _json(200, {'access_token': email, 'refresh_token': 'r-$email', 'expires_in': 3600, 'user': {'id': email, 'email': email}});
     }
     if (path.startsWith('/auth/')) return _json(200, {});
     if (!path.startsWith('/rest/v1/')) return _json(404, {'message': 'not found'});

@@ -78,3 +78,37 @@ describe('sync helpers', () => {
     expect(_test.sameContent(a, { id: 'b', kind: 'bill', amount: 2, updatedAt: 1 })).toBe(false);
   });
 });
+
+describe('sign-up code', () => {
+  const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { id: 'u1', email: 'e@x.id' } };
+  const mockFetch = (handler) => {
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
+      const [status, body] = handler(url);
+      return { ok: status < 300, status, text: async () => JSON.stringify(body) };
+    };
+    return sent;
+  };
+  it('verifySignup sends the e-mail code and signs in', async () => {
+    const sent = mockFetch((url) => (url.includes('/auth/v1/verify') ? [200, token] : [200, []]));
+    const { verifySignup } = await import('../src/sync.js');
+    await verifySignup('e@x.id', '172874');
+    const v = sent.find((r) => r.url.includes('/auth/v1/verify'));
+    expect(v.body).toEqual({ type: 'signup', email: 'e@x.id', token: '172874' });
+    expect(JSON.parse(localStorage.getItem('kasku.v2.sync')).session.user.id).toBe('u1');
+  });
+  it('a wrong code throws with the server error code and keeps the user signed out', async () => {
+    mockFetch(() => [403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }]);
+    const { verifySignup } = await import('../src/sync.js');
+    await expect(verifySignup('e@x.id', '000000')).rejects.toMatchObject({ status: 403, code: 'otp_expired' });
+    expect(localStorage.getItem('kasku.v2.sync')).toBe(null);
+  });
+  it('resendSignup asks for a new sign-up e-mail', async () => {
+    const sent = mockFetch(() => [200, {}]);
+    const { resendSignup } = await import('../src/sync.js');
+    await resendSignup('e@x.id');
+    expect(sent[0].url).toMatch(/\/auth\/v1\/resend$/);
+    expect(sent[0].body).toEqual({ type: 'signup', email: 'e@x.id' });
+  });
+});
