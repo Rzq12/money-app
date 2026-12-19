@@ -126,6 +126,8 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _resend() => _run(() async {
         await widget.auth.resendSignup(_email.text.trim());
+        // The old code no longer works once a new one is sent, so the field starts empty again.
+        _code.clear();
         _ok = t('codeResent');
       });
 

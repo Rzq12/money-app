@@ -85,7 +85,8 @@ export function AuthScreen() {
   }
   async function resend() {
     setMsg(null); setBusy(true);
-    try { await resendSignup(email.trim()); setMsg({ ok: t.codeResent }); } catch (err) { fail(explain(err)); }
+    // The old code no longer works once a new one is sent, so the field starts empty again.
+    try { await resendSignup(email.trim()); setCode(''); setMsg({ ok: t.codeResent }); } catch (err) { fail(explain(err)); }
     setBusy(false);
   }
   if (!configured) {

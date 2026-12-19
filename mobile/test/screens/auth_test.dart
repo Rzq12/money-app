@@ -69,12 +69,14 @@ void main() {
     expect(app.server.requests.length, before);
   });
 
-  testWidgets('resend asks the server for a new sign-up e-mail', (tester) async {
+  testWidgets('resend asks the server for a new sign-up e-mail and empties the code field', (tester) async {
     final app = await mount(tester);
     await signUp(tester);
+    await tester.enterText(find.byKey(const Key('code')), '000000');
     await tester.tap(find.byKey(const Key('resend')));
     await tester.pumpAndSettle();
     expect(app.server.requests.last.url.path, '/auth/v1/resend');
     expect(find.text(t('codeResent')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('code'))).controller!.text, isEmpty);
   });
 }
