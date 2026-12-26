@@ -57,6 +57,8 @@ void main() {
       await tester.pumpAndSettle();
       final f = find.byKey(Key('hub-$page'));
       await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(f); // it may still be half under the bottom bar
+      await tester.pumpAndSettle();
       await tester.tap(f);
       await tester.pumpAndSettle();
     }
