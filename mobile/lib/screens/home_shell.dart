@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/notif_reader.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../sync/session.dart';
@@ -13,6 +14,7 @@ import 'chat_screen.dart';
 import 'import_backup.dart';
 import 'ledger_screen.dart';
 import 'money_tools.dart';
+import 'notif_screen.dart';
 import 'settings_screen.dart';
 import 'tools_screens.dart';
 
@@ -204,10 +206,10 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// The "Lainnya" menu: (page, icon, label key), one list per card.
+/// The "Lainnya" menu: (page, icon, label key), one list per card. 'notif' is on Android only.
 const hubNav = [
   [('budget', 'target', 'budget'), ('goals', 'flag', 'goals'), ('portfolio', 'trend', 'portfolio'), ('debts', 'swapV', 'debts')],
-  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('split', 'receipt', 'split'), ('chat', 'chat', 'chat'), ('import', 'inbox', 'import')],
+  [('recurring', 'repeat', 'recurring'), ('rules', 'filter', 'rules'), ('notif', 'phone', 'nrTitle'), ('split', 'receipt', 'split'), ('chat', 'chat', 'chat'), ('import', 'inbox', 'import')],
   [('kpr', 'home', 'kpr'), ('pph', 'percent', 'pph')],
   [('settings', 'more', 'settings'), ('backup', 'archive', 'backup')],
 ];
@@ -226,6 +228,7 @@ class HubScreen extends StatelessWidget {
     'debts' => DebtsScreen(store: store),
     'recurring' => RecurringScreen(store: store),
     'rules' => RulesScreen(store: store),
+    'notif' => NotifScreen(store: store),
     'portfolio' => PortfolioScreen(store: store),
     'split' => SplitScreen(store: store),
     'kpr' => KprScreen(store: store),
@@ -238,7 +241,7 @@ class HubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([store, auth]),
+    listenable: Listenable.merge([store, auth, NotifReader.instance]),
     builder: (context, _) {
       final k = KaskuTokens.of(context);
       final lang = '${store.settings['lang'] ?? 'id'}';
@@ -278,10 +281,11 @@ class HubScreen extends StatelessWidget {
                 ListCard(
                   children: [
                     for (final (id, icon, label) in group)
-                      NavRow(
+                      if (id != 'notif' || NotifReader.instance.supported) NavRow(
                         key: Key(id == 'settings' ? 'hubSettings' : 'hub-$id'),
                         icon: icon,
                         label: tr(lang, label),
+                        value: id == 'notif' && NotifReader.instance.waiting.isNotEmpty ? Text('${NotifReader.instance.waiting.length}') : null,
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _hubPage(id))),
                       ),
                   ],

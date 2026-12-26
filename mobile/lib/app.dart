@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/ai.dart';
 import 'data/logic.dart';
+import 'data/notif_reader.dart';
 import 'data/store.dart';
 import 'i18n.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/notif_screen.dart';
 import 'sync/session.dart';
 import 'sync/sync.dart';
 import 'ui/tokens.dart';
@@ -29,11 +31,30 @@ class _KaskuAppState extends State<KaskuApp> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Object>? _errors;
   AppLifecycleListener? _life;
+  final _navigator = GlobalKey<NavigatorState>();
+  late final AppLifecycleListener _notifLife;
+  String? _userId;
+  bool _notifOpen = false;
   bool _alive = true;
 
   /// Recurring bills that came due while the app was closed or in the background.
   void _due() {
     if (_alive) runRecurring(widget.store, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  void _onAuth() {
+    final id = widget.auth.session?.userId;
+    if (id == _userId) return;
+    _userId = id;
+    NotifReader.instance.userChanged();
+  }
+
+  /// One of the "record this?" notifications was tapped: the list of what waits for an answer.
+  Future<void> _openNotif() async {
+    if (_notifOpen || !_alive) return;
+    _notifOpen = true;
+    await _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => NotifScreen(store: widget.store)));
+    _notifOpen = false;
   }
 
   @override
@@ -46,6 +67,11 @@ class _KaskuAppState extends State<KaskuApp> {
       store.loadErrors.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _notify('storageRecovered'));
     }
+    // Transactions approved in a notification while the app was closed, and settings changed in Android.
+    _userId = widget.auth.session?.userId;
+    widget.auth.addListener(_onAuth);
+    NotifReader.instance.attach(store, user: () => widget.auth.session?.userId, onOpen: _openNotif);
+    _notifLife = AppLifecycleListener(onResume: NotifReader.instance.refresh);
     // As on the web: the first run waits for the first sync, so a schedule paused or a bill deleted
     // on another device is seen first; after that, every time the app comes back to the front.
     widget.engine.afterFirstSync(() {
@@ -64,6 +90,9 @@ class _KaskuAppState extends State<KaskuApp> {
   void dispose() {
     _alive = false;
     _life?.dispose();
+    _notifLife.dispose();
+    widget.auth.removeListener(_onAuth);
+    NotifReader.instance.detach(widget.store);
     _errors?.cancel();
     super.dispose();
   }
@@ -79,6 +108,7 @@ class _KaskuAppState extends State<KaskuApp> {
             title: 'Kasku+',
             debugShowCheckedModeBanner: false,
             scaffoldMessengerKey: _messenger,
+            navigatorKey: _navigator,
             locale: Locale(lang),
             // Date and time pickers in the app's language, like the web's own inputs.
             supportedLocales: const [Locale('id'), Locale('en')],

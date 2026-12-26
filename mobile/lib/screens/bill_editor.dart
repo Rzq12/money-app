@@ -20,8 +20,9 @@ import '../ui/tokens.dart';
 import '../widgets/account_stack.dart' show accountIcon, hexColor;
 
 /// Opens the bill editor in a full sheet, like BillEditor in src/BillEditor.jsx: a new transaction, or
-/// [bill] to change or delete one. [defaultTime] dates a new one (a day picked on the calendar).
-Future<void> showBillEditor(BuildContext context, RecordStore store, {Rec? bill, int? defaultTime}) {
+/// [bill] to change or delete one. [defaultTime] dates a new one (a day picked on the calendar), and
+/// [draft] fills one in (read from a notification); it is saved under the draft's id.
+Future<void> showBillEditor(BuildContext context, RecordStore store, {Rec? bill, Rec? draft, int? defaultTime}) {
   final lang = '${store.settings['lang'] ?? 'id'}';
   return showKaskuSheet<void>(
     context,
@@ -49,7 +50,7 @@ Future<void> showBillEditor(BuildContext context, RecordStore store, {Rec? bill,
           ),
         ),
     ],
-    child: BillEditor(store: store, bill: bill, defaultTime: defaultTime),
+    child: BillEditor(store: store, bill: bill ?? draft, defaultTime: defaultTime),
   );
 }
 
