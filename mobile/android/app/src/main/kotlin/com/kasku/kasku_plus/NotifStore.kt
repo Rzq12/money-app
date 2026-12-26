@@ -28,7 +28,11 @@ object NotifStore {
         JSONObject()
     }
 
-    fun setConfig(c: Context, json: String) = prefs(c).edit().putString("config", json).apply()
+    fun setConfig(c: Context, json: String) =
+        prefs(c).edit().putString("config", json).putLong("since", System.currentTimeMillis()).apply()
+
+    /** When the user last changed the settings. What was on screen before that was never asked for. */
+    fun since(c: Context) = prefs(c).getLong("since", 0)
 
     /** Android's question about showing notifications was put to the user before. */
     fun asked(c: Context) = prefs(c).getBoolean("asked", false)
@@ -98,6 +102,6 @@ object NotifStore {
     @Synchronized
     fun clear(c: Context) {
         file(c).delete()
-        prefs(c).edit().remove("config").remove("seen").apply()
+        prefs(c).edit().remove("config").remove("since").remove("seen").apply()
     }
 }
