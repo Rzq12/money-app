@@ -2,7 +2,7 @@
 
 Rule: every feature exists on the web app (`src/`, React) **and** the mobile app (`mobile/`, Flutter), working the same way. A new feature or change is built on both in the same PR. This page lists where the two stand and the order the mobile port goes in.
 
-Status: ✅ same on both · 🟡 partly on mobile · ❌ web only
+Status: ✅ same on both · 🟡 partly on mobile · ❌ web only · 📱 mobile only, on purpose
 
 ## Where things stand (2026-12-15)
 
@@ -32,6 +32,7 @@ Status: ✅ same on both · 🟡 partly on mobile · ❌ web only
 | 22 | Import from a file (`Import.jsx`) | ✅ | ✅ | — |
 | 23 | Backup and restore (`More.jsx`) | ✅ | ✅ | — |
 | 24 | Mortgage (KPR) and income tax (PPh 21) calculators (`Tools.jsx` Kpr, Pph) | ✅ | ✅ | — |
+| 25 | Transactions from bank and e-wallet notifications (`mobile/lib/screens/notif_screen.dart`) | 📱 | ✅ | Android only: a browser and iOS cannot read other apps' notifications. The user asked for no web version (2026-12-26). |
 
 ## Order of the mobile port
 

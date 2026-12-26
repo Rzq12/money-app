@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/ai.dart';
 import '../data/logic.dart';
+import '../data/notif_reader.dart';
 import '../data/store.dart';
 import '../i18n.dart';
 import '../sync/session.dart';
@@ -282,6 +283,7 @@ Future<void> showSyncSheet(BuildContext context, {required RecordStore store, re
                             // Back to the first screen; it turns into the sign-in screen once signed out.
                             nav.popUntil((r) => r.isFirst);
                             await engine.signOut();
+                            await NotifReader.instance.clear();
                           },
                           child: Text(tr(lang, 'signOut')),
                         ),
