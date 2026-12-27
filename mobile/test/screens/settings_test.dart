@@ -359,6 +359,21 @@ void main() {
     app.engine.dispose();
   });
 
+  testWidgets('the balance sits at the right edge of its card, and a very long one still fits', (tester) async {
+    final app = await open(tester, [
+      {'id': 'acc-cash', 'initBalance': 1500},
+      {'id': 'acc-bank', 'initBalance': 987654321987654},
+    ]);
+    await key(tester, 'stackToggle'); // straight cards, so the edges compare exactly
+    final edge = tester.getTopRight(find.text('IDR').first).dx;
+    for (final amount in ['1.500', '987.654.321.987.654']) {
+      final balance = find.textContaining(amount).last; // the net assets come first
+      expect(tester.getTopRight(balance).dx, closeTo(edge, 1.5), reason: amount);
+      expect(tester.getTopLeft(balance).dx, greaterThan(200), reason: amount);
+    }
+    app.engine.dispose();
+  });
+
   testWidgets('settings and the account editor fit a 320-wide phone', (tester) async {
     final app = await open(tester, const [], const Size(320, 640));
     await key(tester, 'nav-more');

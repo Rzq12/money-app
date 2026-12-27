@@ -369,7 +369,7 @@ class _AccountCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     // A very long balance shrinks to fit instead of pushing past the card.
-                    Flexible(
+                    Expanded(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
