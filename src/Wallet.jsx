@@ -1,6 +1,6 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { store, useStore, live, nameOf, uid, accountBalances, LIABILITY, CURRENCIES } from './store.js';
-import { useT, useMoney, useBalance, CatIcon, Icon, Sheet, IconPicker, Empty, confirmAsk, notify, DEFAULT_ICONS } from './ui.jsx';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { store, useStore, live, nameOf, uid, accountBalances, shownCards, LIABILITY, CURRENCIES } from './store.js';
+import { useT, useMoney, useBalance, CatIcon, Icon, Sheet, IconPicker, Empty, confirmAsk, notify, reduceMotion, DEFAULT_ICONS } from './ui.jsx';
 import { rateOf, missingRates } from './logic.js';
 import { num } from './Money.jsx';
 import { BillRow } from './Ledger.jsx';
@@ -119,16 +119,40 @@ function useWidth() {
 // The accounts as a wallet stack of cards (BounceCards, vertical): they pop in with a bounce, a tap
 // or click straightens a card and pushes the cards under it down so it shows whole, and a tap or
 // click on that card opens the account. "Show all cards" lays them out one under another instead.
+// Either way the stack folds back on a click outside it, a sideways swipe over the cards, or Escape.
 function CardStack({ accounts, bal, onOpen }) {
   const t = useT(); const shown = useBalance(); const { settings } = useStore();
   const [open, setOpen] = useState(false);
   const [ref, width] = useWidth();
+  const release = useRef(null); const from = useRef(null);
+  const fold = () => { setOpen(false); release.current?.(); };
+  // Folding a tall stack from its middle would leave the page somewhere below it.
+  const foldHere = () => {
+    fold();
+    const el = ref.current;
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
+  };
+  useEffect(() => {
+    const away = (e) => {
+      const home = ref.current?.closest('.wallet-cards');
+      if (!e.composedPath().some((x) => x === home || x.classList?.contains('sheet-wrap'))) fold();
+    };
+    const esc = (e) => { if (e.key === 'Escape') fold(); };
+    document.addEventListener('click', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('click', away); document.removeEventListener('keydown', esc); };
+  }, []);
+  const down = (e) => { from.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; };
+  const up = (e) => {
+    const s = from.current; from.current = null;
+    const dx = s ? Math.abs(e.clientX - s.x) : 0;
+    if (dx > 48 && dx > 2 * Math.abs(e.clientY - s.y)) foldHere();
+  };
   if (!accounts.length) return null;
   const n = accounts.length;
   return (
-    <div className="wfan-wrap" ref={ref}>
+    <div className="wfan-wrap" ref={ref} onPointerDown={down} onPointerUp={up}>
       {open ? (
-        <div className="wstack open" style={{ height: (CARD_H + GAP) * (n - 1) + CARD_H }}>
+        <div className="wstack open" style={{ height: (CARD_H + GAP) * (n - 1) + CARD_H }} onClick={(e) => e.target === e.currentTarget && foldHere()}>
           {accounts.map((a, i) => (
             <button key={a.id} type="button" className="wcard" style={{ top: (CARD_H + GAP) * i, '--c': cardColor(a), color: inkOn(a.color) }}
               onClick={() => onOpen(a)} aria-label={`${nameOf(a, settings.lang)}, ${shown(bal[a.id] || 0, a.currency)}`}>
@@ -138,6 +162,8 @@ function CardStack({ accounts, bal, onOpen }) {
         </div>
       ) : width > 0 && (
         <BounceCards
+          key={accounts.map((a) => a.id).join()}
+          releaseRef={release}
           className="wfan"
           direction="vertical"
           count={n}
@@ -163,7 +189,7 @@ function CardStack({ accounts, bal, onOpen }) {
         />
       )}
       {n > 1 && (
-        <button type="button" className="text-btn wstack-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button type="button" className="text-btn wstack-toggle" onClick={() => (open ? foldHere() : setOpen(true))} aria-expanded={open}>
           <Icon name="chevD" size={16} />{open ? t.stackClose : t.stackOpen}
         </button>
       )}
@@ -191,12 +217,33 @@ export function EyeButton() {
   );
 }
 
+// Which account cards the ledger shows. The wallet page always has them all.
+function CardPicker({ accounts, onClose }) {
+  const t = useT(); const { settings } = useStore();
+  const hidden = settings.hiddenCards || [];
+  const set = (id, on) => store.setSettings({ hiddenCards: on ? hidden.filter((x) => x !== id) : [...hidden, id] });
+  return (
+    <Sheet open onClose={onClose} title={t.pickCards}>
+      <div className="form">
+        <p className="hint">{t.pickCardsHint}</p>
+        <div className="card">
+          {accounts.map((a) => (
+            <label key={a.id} className="row"><CatIcon icon={a.icon || TYPE_ICON[a.type]} color={a.color} size={32} /><span className="grow">{nameOf(a, settings.lang)}</span>
+              <input type="checkbox" className="switch" checked={!hidden.includes(a.id)} onChange={(e) => set(a.id, e.target.checked)} /></label>
+          ))}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 // The account cards with their detail sheet. On the home page ([summary]) a net-assets line with the
-// eye sits above them; the wallet page has its own hero for that.
+// card picker and the eye sits above them; the wallet page has its own hero for that.
 export function AccountCards({ onOpenBill, summary = false }) {
   const t = useT(); const shown = useBalance(); const { records, settings } = useStore();
-  const [edit, setEdit] = useState(null); const [detail, setDetail] = useState(null);
+  const [edit, setEdit] = useState(null); const [detail, setDetail] = useState(null); const [picking, setPicking] = useState(false);
   const accounts = live(records, 'account');
+  const cards = summary ? shownCards(accounts, settings) : accounts;
   const bal = accountBalances(records);
   const { asset, debt } = netOf(records, bal, settings.currency);
   return (
@@ -204,10 +251,15 @@ export function AccountCards({ onOpenBill, summary = false }) {
       {summary && (
         <div className="wallet-sum gut">
           <a href="#/pengaturan?tab=dompet"><span>{t.netAsset}</span><b>{shown(asset - debt)}</b></a>
-          <EyeButton />
+          <div className="wallet-acts">
+            <button type="button" className="icon-btn" onClick={() => setPicking(true)} aria-label={t.pickCards} title={t.pickCards}><Icon name="filter" size={20} /></button>
+            <EyeButton />
+          </div>
         </div>
       )}
-      <CardStack accounts={accounts} bal={bal} onOpen={setDetail} />
+      <CardStack accounts={cards} bal={bal} onOpen={setDetail} />
+      {!cards.length && accounts.length > 0 && <button type="button" className="text-btn wallet-none" onClick={() => setPicking(true)}>{t.noCards}</button>}
+      {picking && <CardPicker accounts={accounts} onClose={() => setPicking(false)} />}
       {edit && <AccountEditor acc={edit} onClose={() => setEdit(null)} />}
       {detail && records[detail.id] && !records[detail.id].deleted && (
         <AccountDetail acc={records[detail.id]} balance={bal[detail.id] || 0} onClose={() => setDetail(null)}

@@ -4,8 +4,8 @@ import { LangCtx, useT, Icon, Logo, ConfirmHost, notify, reduceMotion } from './
 import { runRecurring } from './logic.js';
 import Ledger from './Ledger.jsx';
 import Analysis from './Analysis.jsx';
-import { SyncBadge, AuthScreen } from './More.jsx';
-import { useSync, afterFirstSync } from './sync.js';
+import { SyncBadge, AuthScreen, NewPasswordScreen } from './More.jsx';
+import { useSync, afterFirstSync, setLink } from './sync.js';
 import BillEditor from './BillEditor.jsx';
 import { Budgets, Goals, Debts, Recurring, Rules } from './Money.jsx';
 import { Portfolio, Split, Chat, Kpr, Pph } from './Tools.jsx';
@@ -63,6 +63,9 @@ function Shell() {
     if (loadErrors.length) { loadErrors.length = 0; notify(tRef.current.storageRecovered); }
     return () => { alive = false; offErr(); window.removeEventListener('hashchange', h); window.removeEventListener('beforeinstallprompt', p); document.removeEventListener('visibilitychange', due); };
   }, []);
+  // Signed in already, so the sign-in screen is not there to say a reset link no longer works.
+  const { link: resetLink } = useSync();
+  useEffect(() => { if (resetLink?.expired) { setLink(null); notify(tRef.current.linkExpired); } }, [resetLink]);
   const themed = useRef(false);
   useEffect(() => {
     const r = document.documentElement;
@@ -138,6 +141,9 @@ function Shell() {
 }
 
 export default function App() {
-  const { settings } = useStore(); const { cfg } = useSync();
-  return <LangCtx.Provider value={settings.lang}>{cfg.session ? <Shell /> : <AuthScreen />}</LangCtx.Provider>;
+  const { settings } = useStore(); const { cfg, link } = useSync();
+  let screen = <AuthScreen key={link?.expired ? 'expired' : 'in'} expired={!!link?.expired} />;
+  if (link?.access_token) screen = <NewPasswordScreen link={link} />;
+  else if (cfg.session) screen = <Shell />;
+  return <LangCtx.Provider value={settings.lang}>{screen}</LangCtx.Provider>;
 }

@@ -795,6 +795,8 @@ label.bill { cursor: pointer; }
 .wallet-sum a { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
 .wallet-sum span { font-size: 13px; line-height: 16px; color: var(--body); }
 .wallet-sum b { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.96px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wallet-acts { display: flex; flex: none; }
+.wallet-none { margin: 0 16px; }
 .wallet-big { display: flex; align-items: center; gap: 8px; }
 .wstack { position: relative; margin: 0 16px; transition: height .28s cubic-bezier(.2, .8, .2, 1); }
 .wcard { position: absolute; left: 0; right: 0; height: 148px; display: flex; flex-direction: column; justify-content: space-between;
@@ -812,7 +814,8 @@ label.bill { cursor: pointer; }
 .wcard-cur { letter-spacing: 1px; font-weight: 500; }
 .wstack-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 8px 16px 0; }
 .wstack.open + .wstack-toggle .ic { transform: rotate(180deg); }
-.wfan-wrap { margin: 0 16px; }
+.wfan-wrap { margin: 0 16px; scroll-margin-top: 72px; }
+.wstack.open { touch-action: pan-y; } /* leaves a sideways swipe to the stack, which folds on it */
 .wfan-wrap .wstack, .wfan-wrap .wstack-toggle { margin-left: 0; margin-right: 0; }
 .wfan { margin: 0 auto; }
 .wfan + .wstack-toggle { margin-top: 0; }

@@ -8,9 +8,9 @@ Status: ✅ same on both · 🟡 partly on mobile · ❌ web only · 📱 mobile
 
 | # | Feature (web source) | Web | Mobile | Gap on mobile |
 |---|---|---|---|---|
-| 1 | Sign in, sign up with the e-mail code, reset password (`More.jsx` AuthScreen) | ✅ | ✅ | — |
+| 1 | Sign in, sign up with the e-mail code, reset password (`More.jsx` AuthScreen) | ✅ | ✅ | The link in the reset e-mail opens the web app, which asks for the new password (`NewPasswordScreen`), also when the reset was asked for on the phone. |
 | 2 | Sync with Supabase, sync badge (`sync.js`) | ✅ | ✅ | — |
-| 3 | Account cards, net assets, hide balances (`Wallet.jsx`) | ✅ | ✅ | — |
+| 3 | Account cards, which cards the ledger shows, net assets, hide balances (`Wallet.jsx`) | ✅ | ✅ | — |
 | 4 | Account detail (`Wallet.jsx` AccountDetail) | ✅ | ✅ | — |
 | 5 | App shell: bottom nav (Buku, Laporan, Catat, Dompet, Lainnya), Hub page (`App.jsx`, `Settings.jsx` Hub) | ✅ | ✅ | — |
 | 6 | Theme: accent colours, dark mode, own icon set + bank/e-wallet logos (`ui.jsx`, `icons.js`, `brands/`) | ✅ | ✅ | — |

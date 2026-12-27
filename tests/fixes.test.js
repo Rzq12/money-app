@@ -1,5 +1,5 @@
 // Regression tests for the QA fixes that the first two files do not already cover.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fresh } from './setup.js';
 
 const T = (y, m, d, h = 12, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
@@ -110,5 +110,66 @@ describe('sign-up code', () => {
     await resendSignup('e@x.id');
     expect(sent[0].url).toMatch(/\/auth\/v1\/resend$/);
     expect(sent[0].body).toEqual({ type: 'signup', email: 'e@x.id' });
+  });
+});
+
+describe('password reset link', () => {
+  // The auth server sends the browser back to the site with the outcome in the hash.
+  const claims = Buffer.from(JSON.stringify({ email: 'e@x.id' })).toString('base64url');
+  const good = `#access_token=h.${claims}.s&expires_at=4102444800&expires_in=3600&refresh_token=r&token_type=bearer&type=recovery`;
+  const bad = '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=';
+  const visit = async (hash, handler = () => [200, []]) => {
+    const seen = { urls: [], sent: [] };
+    vi.stubGlobal('location', { hash, pathname: '/', search: '' });
+    vi.stubGlobal('history', { replaceState: (a, b, url) => { seen.urls.push(url); location.hash = ''; } });
+    vi.stubGlobal('fetch', async (url, init) => {
+      seen.sent.push({ url, method: init?.method, auth: init?.headers?.Authorization, body: init?.body ? JSON.parse(init.body) : undefined });
+      const [status, body] = handler(url);
+      return { ok: status < 300, status, text: async () => JSON.stringify(body) };
+    });
+    return { ...seen, sync: await import('../src/sync.js') };
+  };
+  const saved = () => JSON.parse(localStorage.getItem('kasku.v2.sync'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is taken out of the address bar and asks for a new password', async () => {
+    const { sync, urls } = await visit(good);
+    expect(sync.authLink()).toMatchObject({ email: 'e@x.id', refresh_token: 'r' });
+    expect(urls).toEqual(['/']);
+  });
+  it('saves the new password with the link\'s own token, then signs in', async () => {
+    const { sync, sent } = await visit(good, (url) => (url.endsWith('/auth/v1/user') ? [200, { id: 'u1', email: 'e@x.id' }] : [200, []]));
+    await sync.setNewPassword('password-baru');
+    const put = sent.find((r) => r.url.endsWith('/auth/v1/user'));
+    expect(put).toMatchObject({ method: 'PUT', auth: `Bearer h.${claims}.s`, body: { password: 'password-baru' } });
+    expect(saved().session.user).toEqual({ id: 'u1', email: 'e@x.id' });
+    expect(sync.authLink()).toBe(null);
+  });
+  it('keeps another signed-in account, whose unsent changes a switch would erase', async () => {
+    localStorage.setItem('kasku.v2.sync', JSON.stringify({ owner: 'u2', session: { access_token: 'a2', refresh_token: 'r2', expires_at: 4e12, user: { id: 'u2', email: 'two@x.id' } } }));
+    const { sync } = await visit(good, (url) => (url.endsWith('/auth/v1/user') ? [200, { id: 'u1', email: 'e@x.id' }] : [200, []]));
+    expect(await sync.setNewPassword('password-baru')).toBe('other');
+    expect(saved().session.user.id).toBe('u2');
+  });
+  it('an expired link, on arrival or on saving, says so', async () => {
+    expect((await visit(bad)).sync.authLink()).toEqual({ expired: true });
+    vi.resetModules();
+    const { sync } = await visit(good, () => [403, { error_code: 'bad_jwt', msg: 'invalid JWT' }]);
+    await expect(sync.setNewPassword('password-baru')).rejects.toMatchObject({ status: 403 });
+    expect(sync.authLink()).toEqual({ expired: true });
+  });
+  it('leaves the app\'s own addresses alone', async () => {
+    const { sync, urls } = await visit('#/pengaturan?tab=dompet');
+    expect(sync.authLink()).toBe(null);
+    expect(urls).toEqual([]);
+  });
+});
+
+describe('cards shown on the ledger', () => {
+  it('leaves out the hidden ones and shows accounts added later', async () => {
+    const { shownCards } = await fresh();
+    const accounts = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(shownCards(accounts, {})).toEqual(accounts);
+    expect(shownCards(accounts, { hiddenCards: ['b'] }).map((a) => a.id)).toEqual(['a', 'c']);
   });
 });

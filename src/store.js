@@ -167,6 +167,10 @@ export const store = {
   },
 };
 
+// The account cards the ledger shows. The choice names the hidden ones, so a new account shows up by
+// itself, and like the eye it stays on this device.
+export const shownCards = (accounts, settings) => accounts.filter((a) => !(settings.hiddenCards || []).includes(a.id));
+
 export function useStore() {
   return useSyncExternalStore(store.subscribe, store.get);
 }

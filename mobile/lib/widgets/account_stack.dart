@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/money.dart';
@@ -5,13 +6,17 @@ import '../data/store.dart';
 import '../i18n.dart';
 import '../screens/account_screen.dart';
 import '../ui/icons.dart';
+import '../ui/rows.dart';
+import '../ui/sheet.dart';
 
 /// Net assets and one card per account, stacked like a wallet with the same bounce as the web
 /// (BounceCards, vertical): the cards pop in one after another, each a little tilted, and only the
 /// top strip (name and balance) of each shows. A tap straightens a card and pushes the cards under
 /// it down so it shows whole; a second tap opens the account (AccountScreen). The eye button hides every amount here,
 /// and the choice stays on this device (settings.hideBalance). "Lihat semua kartu" lays the cards
-/// out one under another instead, as CardStack on the web.
+/// out one under another instead, as CardStack on the web. Either way the stack folds back on a tap
+/// outside it, a sideways swipe over the cards, or the back button. On the ledger the filter button
+/// picks which cards show (settings.hiddenCards); the Dompet page always has them all.
 class AccountStack extends StatefulWidget {
   const AccountStack({super.key, required this.store, this.summary = true, this.onOpenWallet});
   final RecordStore store;
@@ -39,12 +44,38 @@ const _maxTilt = 1.5;
 class _AccountStackState extends State<AccountStack> with SingleTickerProviderStateMixin {
   int? _picked;
   bool _open = false;
+  Offset? _awayFrom;
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
 
   @override
   void dispose() {
     _intro.dispose();
     super.dispose();
+  }
+
+  void _fold() {
+    if (!mounted || (!_open && _picked == null)) return;
+    setState(() {
+      _open = false;
+      _picked = null;
+    });
+  }
+
+  /// Folds from inside the stack; from the middle of a tall one the page would end up somewhere below it.
+  void _foldHere() {
+    if (!_open && _picked == null) return;
+    _fold();
+    Scrollable.ensureVisible(context, duration: _duration, curve: Curves.easeOut, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+  }
+
+  void _pickCards(String lang) {
+    _fold();
+    showKaskuSheet<void>(
+      context,
+      title: tr(lang, 'pickCards'),
+      lang: lang,
+      child: _CardPicker(store: widget.store),
+    );
   }
 
   /// Pop-in scale of card [i] of [n]: each card starts a little after the one before.
@@ -64,10 +95,11 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
     final lang = '${settings['lang'] ?? 'id'}';
     final base = '${settings['currency'] ?? 'IDR'}';
     final hidden = settings['hideBalance'] == true;
-    final accounts = live(records, 'account');
+    final all = live(records, 'account');
+    final accounts = widget.summary ? shownCards(all, settings) : all;
     final bal = accountBalances(records, base);
     var net = 0.0;
-    for (final a in accounts) {
+    for (final a in all) {
       net += (bal[a['id']] ?? 0) * rateOf(records, a['currency'] as String?, base);
     }
     String money(num v, String currency) => hidden ? maskMoney(currency, lang) : formatMoney(v, currency, lang);
@@ -90,7 +122,7 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
       );
     }
 
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,7 +133,12 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
                 Expanded(
                   child: InkWell(
                     key: const Key('openWallet'),
-                    onTap: widget.onOpenWallet,
+                    onTap: widget.onOpenWallet == null
+                        ? null
+                        : () {
+                            _fold();
+                            widget.onOpenWallet!();
+                          },
                     borderRadius: BorderRadius.circular(8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,6 +154,7 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
                     ),
                   ),
                 ),
+                IconButton(key: const Key('pickCards'), tooltip: tr(lang, 'pickCards'), icon: const AppIcon('filter', size: 20), onPressed: () => _pickCards(lang)),
                 IconButton(
                   key: const Key('toggleBalance'),
                   tooltip: tr(lang, hidden ? 'showBalance' : 'hideBalance'),
@@ -127,48 +165,59 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
             ),
             const SizedBox(height: 12),
           ],
-          AnimatedContainer(
-            duration: _duration,
-            curve: _bounce,
-            height: height,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (var i = 0; i < n; i++)
-                  AnimatedPositioned(
-                    key: ValueKey(accounts[i]['id']),
-                    duration: _duration,
-                    curve: _bounce,
-                    top: _open ? (_cardHeight + _gap) * i : _peek * i + (picked != null && i > picked ? push : 0) - (i == picked ? 3 : 0),
-                    left: 4,
-                    right: 4,
-                    height: _cardHeight,
-                    child: ScaleTransition(
-                      scale: _pop(i, n),
-                      child: AnimatedRotation(
-                        duration: _duration,
-                        curve: _bounce,
-                        turns: _open || i == picked || n == 1 ? 0 : _maxTilt * _tilt[i % _tilt.length] / 360,
-                        child: AnimatedScale(
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: _foldHere, // the gaps between the cards
+            onHorizontalDragEnd: (_) => _foldHere(),
+            child: AnimatedContainer(
+              duration: _duration,
+              curve: _bounce,
+              height: height,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var i = 0; i < n; i++)
+                    AnimatedPositioned(
+                      key: ValueKey(accounts[i]['id']),
+                      duration: _duration,
+                      curve: _bounce,
+                      top: _open ? (_cardHeight + _gap) * i : _peek * i + (picked != null && i > picked ? push : 0) - (i == picked ? 3 : 0),
+                      left: 4,
+                      right: 4,
+                      height: _cardHeight,
+                      child: ScaleTransition(
+                        scale: _pop(i, n),
+                        child: AnimatedRotation(
                           duration: _duration,
                           curve: _bounce,
-                          scale: !_open && i == picked ? 1.02 : 1,
-                          child: _AccountCard(
-                            account: accounts[i],
-                            balance: money(bal[accounts[i]['id']] ?? 0, (accounts[i]['currency'] as String?) ?? base),
-                            lang: lang,
-                            onTap: () {
-                              if (!_open && _picked != i) return setState(() => _picked = i);
-                              openAccount(i);
-                            },
+                          turns: _open || i == picked || n == 1 ? 0 : _maxTilt * _tilt[i % _tilt.length] / 360,
+                          child: AnimatedScale(
+                            duration: _duration,
+                            curve: _bounce,
+                            scale: !_open && i == picked ? 1.02 : 1,
+                            child: _AccountCard(
+                              account: accounts[i],
+                              balance: money(bal[accounts[i]['id']] ?? 0, (accounts[i]['currency'] as String?) ?? base),
+                              lang: lang,
+                              onTap: () {
+                                if (!_open && _picked != i) return setState(() => _picked = i);
+                                openAccount(i);
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
+          if (n == 0 && all.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(key: const Key('noCards'), onPressed: () => _pickCards(lang), child: Text(tr(lang, 'noCards'))),
+            ),
           if (n > 1)
             Align(
               alignment: Alignment.centerLeft,
@@ -180,10 +229,13 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
                     foregroundColor: theme.colorScheme.onSurface,
                     textStyle: const TextStyle(fontFamily: 'Geist', fontWeight: FontWeight.w500),
                   ),
-                  onPressed: () => setState(() {
-                    _open = !_open;
-                    _picked = null;
-                  }),
+                  onPressed: () {
+                    if (_open) return _foldHere();
+                    setState(() {
+                      _open = true;
+                      _picked = null;
+                    });
+                  },
                   icon: AnimatedRotation(turns: _open ? 0.5 : 0, duration: _duration ~/ 2, child: const AppIcon('chevD', size: 16)),
                   label: Text(tr(lang, _open ? 'stackClose' : 'stackOpen')),
                 ),
@@ -192,7 +244,88 @@ class _AccountStackState extends State<AccountStack> with SingleTickerProviderSt
         ],
       ),
     );
+    return PopScope(
+      canPop: !_open && picked == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _fold();
+      },
+      // A scroll that starts outside is not a tap, and taps on a page or sheet above are not about the cards.
+      child: TapRegion(
+        onTapOutside: (e) => _awayFrom = e.position,
+        onTapUpOutside: (e) {
+          final from = _awayFrom;
+          _awayFrom = null;
+          if (from != null && (e.position - from).distance < kTouchSlop && (ModalRoute.of(context)?.isCurrent ?? true)) _fold();
+        },
+        child: content,
+      ),
+    );
   }
+}
+
+/// The account cards the ledger shows (shownCards in src/store.js). The choice names the hidden ones,
+/// so a new account shows up by itself, and like the eye it stays on this device.
+List<Rec> shownCards(List<Rec> accounts, Map<String, Object?> settings) {
+  final hidden = settings['hiddenCards'] as List? ?? const [];
+  return [
+    for (final a in accounts)
+      if (!hidden.contains(a['id'])) a,
+  ];
+}
+
+/// One switch per account, as CardPicker in src/Wallet.jsx.
+class _CardPicker extends StatelessWidget {
+  const _CardPicker({required this.store});
+  final RecordStore store;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final theme = Theme.of(context);
+      final lang = '${store.settings['lang'] ?? 'id'}';
+      final hidden = [...store.settings['hiddenCards'] as List? ?? const []];
+      void set(Object? id, bool on) => store.setSettings({
+        'hiddenCards': on
+            ? [
+                for (final x in hidden)
+                  if (x != id) x,
+              ]
+            : [...hidden, id],
+      });
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Text(tr(lang, 'pickCardsHint'), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+          ListCard(
+            children: [
+              for (final a in live(store.records, 'account'))
+                MergeSemantics(
+                  child: InkWell(
+                    onTap: () => set(a['id'], hidden.contains(a['id'])),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Row(
+                        children: [
+                          CatIcon(accountIcon(a), color: hexColor(a['color'] as String?) ?? theme.colorScheme.primary, size: 32),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(nameOf(a, lang), style: theme.textTheme.bodyMedium)),
+                          const SizedBox(width: 12),
+                          KaskuSwitch(key: Key('card-${a['id']}'), value: !hidden.contains(a['id']), onChanged: (v) => set(a['id'], v)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _AccountCard extends StatelessWidget {
