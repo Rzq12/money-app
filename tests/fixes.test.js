@@ -173,3 +173,19 @@ describe('cards shown on the ledger', () => {
     expect(shownCards(accounts, { hiddenCards: ['b'] }).map((a) => a.id)).toEqual(['a', 'c']);
   });
 });
+
+describe('sheets', () => {
+  afterEach(() => { vi.doUnmock('react-dom'); vi.unstubAllGlobals(); });
+  it('open at the end of the body, so no page column can draw over them', async () => {
+    const body = {}; const targets = [];
+    vi.stubGlobal('document', { body, activeElement: null });
+    vi.doMock('react-dom', () => ({ createPortal: (node, target) => { targets.push(target); return node; } }));
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { Sheet } = await import('../src/ui.jsx');
+    const html = renderToStaticMarkup(createElement(Sheet, { open: true, title: 'Pilih kartu', onClose() {} }, 'isi'));
+    expect(html).toContain('aria-label="Pilih kartu"');
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toBe(body);
+  });
+});
