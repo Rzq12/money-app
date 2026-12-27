@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { dict } from './i18n.js';
 import { useStore, formatMoney, maskMoney, firstDayOfWeek, store } from './store.js';
 import { billBase, dayKeyOf } from './logic.js';
@@ -250,6 +251,8 @@ function useSheetDrag(ref, dismiss) {
 
 // A close the sheet starts itself (✕, backdrop, Escape, back button, drag) plays the exit first (M15).
 // A close the content asks for, like saving, is immediate, so recording never waits on an animation.
+// It renders at the end of the body: inside a page it would sit in that page's layer, and the ledger's
+// sticky left column let the right one draw over it.
 export function Sheet({ open, onClose, title, children, actions, full }) {
   const t = useT();
   const [out, setOut] = useState(false);
@@ -258,7 +261,7 @@ export function Sheet({ open, onClose, title, children, actions, full }) {
   const ref = useDialogFocus(open, dismiss);
   const drag = useSheetDrag(ref, dismiss);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className={`sheet-wrap ${out ? 'out' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && dismiss()}
       onAnimationEnd={(e) => { if (out && e.target === e.currentTarget) { setOut(false); onClose?.(); } }}>
       <div ref={ref} tabIndex={-1} className={`sheet ${full ? 'full' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
@@ -269,7 +272,8 @@ export function Sheet({ open, onClose, title, children, actions, full }) {
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
