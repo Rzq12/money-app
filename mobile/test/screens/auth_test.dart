@@ -79,4 +79,17 @@ void main() {
     expect(find.text(t('codeResent')), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const Key('code'))).controller!.text, isEmpty);
   });
+
+  // The link opens the web app, where the new password is set (NewPasswordScreen in src/More.jsx).
+  testWidgets('reset sends the link, says where to go on, and returns to sign-in', (tester) async {
+    final app = await mount(tester);
+    await tester.tap(find.text(t('forgot')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('email')), 'me@x.id');
+    await tester.tap(find.byKey(const Key('submit')));
+    await tester.pumpAndSettle();
+    expect(app.server.requests.last.url.path, '/auth/v1/recover');
+    expect(find.text(t('authResetSent')), findsOneWidget);
+    expect(find.byKey(const Key('password')), findsOneWidget);
+  });
 }

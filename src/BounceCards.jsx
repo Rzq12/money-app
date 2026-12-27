@@ -5,7 +5,8 @@
 // - on touch the picked card stays forward after the finger lifts, until another tap;
 // - direction="vertical" stacks the cards top to bottom like a wallet: picking a card (tap, click
 //   or focus, not hover) straightens it and pushes the cards under it down with the same spring,
-//   and the container grows with them.
+//   and the container grows with them;
+// - releaseRef receives a function that puts the picked card back.
 import { useEffect, useRef } from 'react';
 
 import './BounceCards.css';
@@ -55,6 +56,7 @@ export default function BounceCards({
   transformStyles,
   onCardClick,
   direction = 'horizontal',
+  releaseRef,
 }) {
   const rootRef = useRef(null);
   const cardRefs = useRef([]);
@@ -95,6 +97,7 @@ export default function BounceCards({
   settingsRef.current = settings;
   const clickRef = useRef(onCardClick);
   clickRef.current = onCardClick;
+  const releaseOut = useRef(releaseRef);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -292,6 +295,15 @@ export default function BounceCards({
       clickRef.current?.(index);
     };
 
+    const release = () => {
+      state.armed = -1;
+      if (state.hovered === -1) return;
+      state.hovered = -1;
+      wake();
+    };
+    const out = releaseOut.current;
+    if (out) out.current = release;
+
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerdown', onDown);
     root.addEventListener('pointerleave', onLeave);
@@ -305,6 +317,7 @@ export default function BounceCards({
       alive = false;
       cancelAnimationFrame(raf);
       wakeRef.current = null;
+      if (out?.current === release) out.current = null;
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerdown', onDown);
       root.removeEventListener('pointerleave', onLeave);

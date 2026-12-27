@@ -78,10 +78,11 @@ function fromRow(row, spec, kind) {
 function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; } }
 let cfg = { session: null, owner: null, cursors: {}, lastSync: null, settingsAt: 0, settingsDirty: false, ...loadCfg() };
 let status = { phase: cfg.session ? 'idle' : 'off', error: '', pending: store.dirtyIds().length };
-let snap = { cfg, status };
+let link = null; // what a password reset link brought: its session, { expired: true }, or nothing
+let snap = { cfg, status, link };
 const listeners = new Set();
 const saveCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-const emit = () => { snap = { cfg, status }; listeners.forEach((l) => l()); };
+const emit = () => { snap = { cfg, status, link }; listeners.forEach((l) => l()); };
 const setStatus = (s) => { status = { ...status, pending: store.dirtyIds().length + (cfg.settingsDirty ? 1 : 0), ...s }; emit(); };
 
 export function useSync() {
@@ -119,7 +120,7 @@ function adoptOwner(userId) {
   saveCfg();
 }
 async function afterSignIn(d) {
-  keepSession(d); adoptOwner(d.user.id); emit();
+  setLink(null); keepSession(d); adoptOwner(d.user.id); emit();
   await api('/rest/v1/rpc/seed_user', { method: 'POST', body: {} }).catch(() => {});
   await syncNow();
 }
@@ -144,6 +145,54 @@ export async function resendSignup(email) {
 }
 export async function resetPassword(email) {
   await api('/auth/v1/recover', { method: 'POST', auth: false, body: { email } });
+}
+
+// ---------- password reset link ----------
+// The link in the reset e-mail goes through the auth server, which sends the browser back to this
+// site with the outcome in the hash: a session good for setting a password (type=recovery), or an error.
+const LINK_KEY = 'kasku.v2.recovery';
+export const authLink = () => link;
+export function setLink(next) {
+  if (link === next) return;
+  link = next;
+  // Kept for this tab only, so a reload does not waste a link that works once.
+  try { if (next?.access_token) sessionStorage.setItem(LINK_KEY, JSON.stringify(next)); else sessionStorage.removeItem(LINK_KEY); } catch { /* a reload then needs a new link */ }
+  emit();
+}
+function emailOf(token) {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch { return ''; }
+}
+function takeLink() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const token = p.get('type') === 'recovery' && p.get('access_token');
+  if (!token && !p.get('error_code')) return;
+  // The tokens leave the address bar and the history at once.
+  history.replaceState(null, '', location.pathname + location.search);
+  setLink(token
+    ? { access_token: token, refresh_token: p.get('refresh_token'), expires_at: Number(p.get('expires_at')) * 1000 || Date.now() + 3600_000, email: emailOf(token) }
+    : { expired: true });
+}
+if (typeof location !== 'undefined') {
+  try { link = JSON.parse(sessionStorage.getItem(LINK_KEY)); } catch { /* no link waiting */ }
+  emit();
+  takeLink();
+  // The same tab may already be on this site when the link opens; then only the hash changes.
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', takeLink);
+}
+// Saves the new password and signs in with the link's session. Returns 'other' when a different
+// account is signed in here: it stays, since switching would erase its unsent changes.
+export async function setNewPassword(password) {
+  const from = link;
+  let user;
+  try {
+    user = await api('/auth/v1/user', { method: 'PUT', auth: false, headers: { Authorization: `Bearer ${from.access_token}` }, body: { password } });
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) setLink({ expired: true });
+    throw e;
+  }
+  if (cfg.session && cfg.session.user.id !== user.id) return 'other';
+  await afterSignIn({ ...from, expires_in: (from.expires_at - Date.now()) / 1000, user });
+  return 'ok';
 }
 export async function signOut() {
   await api('/auth/v1/logout', { method: 'POST' }).catch(() => {});

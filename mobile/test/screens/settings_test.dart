@@ -287,6 +287,93 @@ void main() {
     app.engine.dispose();
   });
 
+  /// How far the second card sits under the first: 56 stacked, more when one is pulled out or all are laid out.
+  double step(WidgetTester tester) => tester.getTopLeft(find.text('Kartu debit')).dy - tester.getTopLeft(find.text('Tunai')).dy;
+
+  testWidgets('the cards fold back without Ringkas kartu: a tap outside, a swipe, a gap or back', (tester) async {
+    final app = await open(tester, const [], const Size(400, 1400));
+    final folds = <String, Future<void> Function()>{
+      'tap outside': () => tester.tapAt(tester.getCenter(find.text('Detail'))),
+      'swipe': () => tester.drag(find.text('Tunai'), const Offset(-150, 0)),
+      'gap': () => tester.tapAt(tester.getTopLeft(find.text('Kartu debit')) - const Offset(0, 21)),
+      'back': () => tester.binding.handlePopRoute(),
+    };
+    for (final e in folds.entries) {
+      await key(tester, 'stackToggle');
+      expect(step(tester), greaterThan(130), reason: e.key);
+      await e.value();
+      await tester.pumpAndSettle();
+      expect(step(tester), closeTo(56, 3), reason: e.key);
+      expect(find.text('Lihat semua kartu'), findsOneWidget, reason: e.key);
+    }
+    // One card pulled out of the stack goes back the same way.
+    for (final e in folds.entries.where((e) => e.key != 'gap')) {
+      await tap(tester, find.text('Tunai'));
+      expect(step(tester), greaterThan(100), reason: e.key);
+      await e.value();
+      await tester.pumpAndSettle();
+      expect(step(tester), closeTo(56, 3), reason: e.key);
+    }
+    app.engine.dispose();
+  });
+
+  testWidgets('scrolling the page or using a page above it leaves the cards laid out', (tester) async {
+    final app = await open(tester, const [], const Size(400, 1400));
+    await key(tester, 'stackToggle');
+    await tester.dragFrom(tester.getCenter(find.text('Detail')), const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(step(tester), greaterThan(130));
+    await tap(tester, find.text('Kartu debit'));
+    await tap(tester, find.byTooltip('Kembali'));
+    expect(step(tester), greaterThan(130));
+    app.engine.dispose();
+  });
+
+  testWidgets('Pilih kartu hides cards on the ledger only; the net assets still count them', (tester) async {
+    final app = await open(tester, [
+      {'id': 'acc-bank', 'initBalance': 50000},
+    ], const Size(400, 1400));
+    final net = tester.widget<Text>(find.byKey(const Key('netAsset'))).data;
+    await key(tester, 'pickCards');
+    await key(tester, 'card-acc-bank');
+    expect(app.store.settings['hiddenCards'], ['acc-bank']);
+    await tap(tester, find.byTooltip('Tutup'));
+    expect(find.text('Kartu debit'), findsNothing);
+    expect(find.text('Tunai'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('netAsset'))).data, net);
+
+    await key(tester, 'nav-wallet');
+    expect(find.text('Kartu debit'), findsOneWidget);
+    await key(tester, 'nav-ledger');
+
+    // With every card off, a button leads back to the list.
+    await key(tester, 'pickCards');
+    await key(tester, 'card-acc-cash');
+    await key(tester, 'card-acc-ewallet');
+    await tap(tester, find.byTooltip('Tutup'));
+    expect(find.byKey(const Key('stackToggle')), findsNothing);
+    await key(tester, 'noCards');
+    await key(tester, 'card-acc-bank');
+    await tap(tester, find.byTooltip('Tutup'));
+    expect(find.text('Kartu debit'), findsOneWidget);
+    app.engine.dispose();
+  });
+
+  testWidgets('the balance sits at the right edge of its card, and a very long one still fits', (tester) async {
+    final app = await open(tester, [
+      {'id': 'acc-cash', 'initBalance': 1500},
+      {'id': 'acc-bank', 'initBalance': 987654321987654},
+    ]);
+    await key(tester, 'stackToggle'); // straight cards, so the edges compare exactly
+    final edge = tester.getTopRight(find.text('IDR').first).dx;
+    for (final amount in ['1.500', '987.654.321.987.654']) {
+      final balance = find.textContaining(amount).last; // the net assets come first
+      expect(tester.getTopRight(balance).dx, closeTo(edge, 1.5), reason: amount);
+      expect(tester.getTopLeft(balance).dx, greaterThan(200), reason: amount);
+    }
+    app.engine.dispose();
+  });
+
   testWidgets('settings and the account editor fit a 320-wide phone', (tester) async {
     final app = await open(tester, const [], const Size(320, 640));
     await key(tester, 'nav-more');

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { store, useStore, live, nameOf, uid } from './store.js';
 import { useT, CatIcon, Icon, Sheet, Segmented, IconPicker, confirmAsk, reduceMotion, useSlideDir } from './ui.jsx';
-import { useSync, signIn, signUp, verifySignup, resendSignup, resetPassword, signOut, syncNow, configured } from './sync.js';
+import { useSync, signIn, signUp, verifySignup, resendSignup, resetPassword, setNewPassword, setLink, signOut, syncNow, configured } from './sync.js';
 import { Logo } from './ui.jsx';
 
 // Saves a file through the browser's download.
@@ -44,19 +44,58 @@ export function SyncSheet({ onClose }) {
   );
 }
 
+// A failed attempt shakes the card once (M37). It runs on the element, so the fields keep focus.
+function shake(el) {
+  if (!reduceMotion()) el?.animate([{ transform: 'none' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 360, easing: 'ease-in-out' });
+}
+
+// Where the link in the reset e-mail lands, also for someone who asked for it in the mobile app.
+export function NewPasswordScreen({ link }) {
+  const t = useT();
+  const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState(false);
+  const card = useRef(null);
+  const fail = (m) => { setErr(m); shake(card.current); };
+  async function submit(e) {
+    e.preventDefault(); setErr('');
+    if (done) return setLink(null);
+    if (pw.length < 8) return fail(t.authShort);
+    setBusy(true);
+    try { if ((await setNewPassword(pw)) === 'other') setDone(true); } catch (x) {
+      fail(x.code === 'same_password' ? t.newPwSame : x.status === 429 ? t.authTooMany : x.status ? x.message : t.newPwOffline);
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="auth">
+      <form ref={card} className="auth-card" onSubmit={submit}>
+        <Logo />
+        <h1>{t.newPwTitle}</h1>
+        {done ? <p className="ok-msg" role="status">{t.newPwDone.replace('{email}', link.email)}</p> : (
+          <>
+            <p className="hint">{t.newPwIntro.replace('{email}', link.email)}</p>
+            {/* tells a password manager which account the new password belongs to */}
+            <input type="email" value={link.email} readOnly hidden autoComplete="username" />
+            <label className="field"><span>{t.newPw}</span><input type="password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" autoFocus /></label>
+          </>
+        )}
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn primary" type="submit" disabled={busy}>{busy && <span className="spin" aria-hidden="true" />}{busy ? t.syncing : done ? t.newPwOpen : t.newPwSave}</button>
+        {!done && <div className="auth-links"><button type="button" className="text-btn" onClick={() => setLink(null)}>{t.cancel}</button></div>}
+      </form>
+    </div>
+  );
+}
+
 // Shown instead of the app until someone signs in. A new account is confirmed here with the
 // code from the sign-up e-mail ('verify'), so nobody has to leave the app to open the link.
-export function AuthScreen() {
+// [expired]: a password reset link was opened that no longer works, so it offers to send a new one.
+export function AuthScreen({ expired = false }) {
   const t = useT();
-  const [mode, setMode] = useState('in');
+  const [mode, setMode] = useState(expired ? 'reset' : 'in');
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
-  // A failed attempt shakes the card once (M37). It runs on the element, so the fields keep focus.
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(expired ? { err: t.linkExpired } : null);
   const card = useRef(null);
-  const fail = (err) => {
-    setMsg({ err });
-    if (!reduceMotion()) card.current?.animate([{ transform: 'none' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 360, easing: 'ease-in-out' });
-  };
+  const fail = (err) => { setMsg({ err }); shake(card.current); };
   const go = (m, next = null) => { setMode(m); setMsg(next); setCode(''); };
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const explain = (e) => (/invalid login|invalid_credentials/i.test(e.message) ? t.authBad
