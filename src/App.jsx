@@ -4,7 +4,7 @@ import { LangCtx, useT, Icon, Logo, ConfirmHost, notify, reduceMotion } from './
 import { runRecurring } from './logic.js';
 import Ledger from './Ledger.jsx';
 import Analysis from './Analysis.jsx';
-import { SyncBadge, AuthScreen, NewPasswordScreen } from './More.jsx';
+import { SyncBadge, AuthScreen, NewPasswordScreen, VerifiedScreen } from './More.jsx';
 import { useSync, afterFirstSync, setLink } from './sync.js';
 import BillEditor from './BillEditor.jsx';
 import { Budgets, Goals, Debts, Recurring, Rules } from './Money.jsx';
@@ -143,7 +143,8 @@ function Shell() {
 export default function App() {
   const { settings } = useStore(); const { cfg, link } = useSync();
   let screen = <AuthScreen key={link?.expired ? 'expired' : 'in'} expired={!!link?.expired} />;
-  if (link?.access_token) screen = <NewPasswordScreen link={link} />;
+  if (link?.verified) screen = <VerifiedScreen link={link} />;
+  else if (link?.access_token) screen = <NewPasswordScreen link={link} />;
   else if (cfg.session) screen = <Shell />;
   return <LangCtx.Provider value={settings.lang}>{screen}</LangCtx.Provider>;
 }

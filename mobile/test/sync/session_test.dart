@@ -49,17 +49,41 @@ void main() {
 
   test('verifySignup sends the e-mail code and stores the session', () async {
     final s = setup((r) async => json(200, tokenBody));
-    await s.auth.verifySignup('e', '172874');
+    await s.auth.verifySignup('e', '172874', 'p');
     expect(s.store.saved?.userId, 'u1');
+    expect(s.auth.verified, Verified.now);
     final req = s.sent.single;
     expect(req.url.toString(), 'https://x.supabase.co/auth/v1/verify');
     expect(jsonDecode(req.body), {'type': 'signup', 'email': 'e', 'token': '172874'});
   });
 
-  test('a wrong sign-up code throws and keeps the user signed out', () async {
-    final s = setup((r) async => json(403, '{"code":403,"error_code":"otp_expired","msg":"Token has expired or is invalid"}'));
-    await expectLater(s.auth.verifySignup('e', '000000'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'otp_expired')));
-    expect(s.auth.session, isNull);
+  /// The code is rejected; the password sign-in that follows gets [status] and [body].
+  Future<http.Response> Function(http.Request) afterReject(int status, String body) => (r) async =>
+      r.url.path.endsWith('/verify') ? json(403, '{"code":403,"error_code":"otp_expired","msg":"Token has expired or is invalid"}') : json(status, body);
+
+  test('a code used up by the link signs in with the password: verified before', () async {
+    final s = setup(afterReject(200, tokenBody));
+    await s.auth.verifySignup('e', '172874', 'p');
+    expect(jsonDecode(s.sent.last.body), {'email': 'e', 'password': 'p'});
+    expect(s.auth.session?.userId, 'u1');
+    expect(s.auth.verified, Verified.before);
+    s.auth.seenVerified();
+    expect(s.auth.verified, isNull);
+  });
+
+  // The same answer whether the address is unconfirmed, unknown or someone else's.
+  for (final code in ['email_not_confirmed', 'invalid_credentials']) {
+    test('a wrong code stays a wrong code when the password sign-in says $code', () async {
+      final s = setup(afterReject(400, '{"code":400,"error_code":"$code","msg":"$code"}'));
+      await expectLater(s.auth.verifySignup('e', '000000', 'p'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'otp_expired')));
+      expect(s.auth.session, isNull);
+      expect(s.auth.verified, isNull);
+    });
+  }
+
+  test('does not call the code wrong when the password sign-in could not answer', () async {
+    final s = setup(afterReject(429, '{"code":429,"error_code":"over_request_rate_limit","msg":"Request rate limit reached"}'));
+    await expectLater(s.auth.verifySignup('e', '172874', 'p'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 429)));
   });
 
   test('resendSignup asks for a new sign-up e-mail', () async {

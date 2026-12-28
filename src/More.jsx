@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { store, useStore, live, nameOf, uid } from './store.js';
 import { useT, CatIcon, Icon, Sheet, Segmented, IconPicker, confirmAsk, reduceMotion, useSlideDir } from './ui.jsx';
-import { useSync, signIn, signUp, verifySignup, resendSignup, resetPassword, setNewPassword, setLink, signOut, syncNow, configured } from './sync.js';
+import { useSync, signIn, signUp, verifySignup, resendSignup, resetPassword, setNewPassword, openVerified, setLink, signOut, syncNow, configured } from './sync.js';
 import { Logo } from './ui.jsx';
 
 // Saves a file through the browser's download.
@@ -86,6 +86,37 @@ export function NewPasswordScreen({ link }) {
   );
 }
 
+// Says that a new account's e-mail address is verified, whether by the link in the sign-up e-mail or by
+// its code. The link also lands here for someone who signed up in the mobile app.
+export function VerifiedScreen({ link }) {
+  const t = useT(); const { cfg } = useSync();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const card = useRef(null);
+  const before = link.verified === 'before';
+  const other = link.userId && cfg.session && cfg.session.user.id !== link.userId;
+  async function submit(e) {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try { await openVerified(); } catch (x) {
+      setErr(x.status === 429 ? t.authTooMany : x.status ? x.message : t.newPwOffline); shake(card.current);
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="auth">
+      <form ref={card} className="auth-card" onSubmit={submit}>
+        <Logo />
+        <div role="status">
+          <h1>{before ? t.verifiedBefore : t.verifiedNow}</h1>
+          <p className="ok-msg">{(before ? t.verifiedBeforeBody : t.verifiedNowBody).replace('{email}', link.email)}</p>
+        </div>
+        {link.access_token && <p className="hint">{other ? t.verifiedOther : t.verifiedApp}</p>}
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn primary" type="submit" disabled={busy} autoFocus>{busy && <span className="spin" aria-hidden="true" />}{busy ? t.syncing : t.newPwOpen}</button>
+      </form>
+    </div>
+  );
+}
+
 // Shown instead of the app until someone signs in. A new account is confirmed here with the
 // code from the sign-up e-mail ('verify'), so nobody has to leave the app to open the link.
 // [expired]: a password reset link was opened that no longer works, so it offers to send a new one.
@@ -111,7 +142,7 @@ export function AuthScreen({ expired = false }) {
     try {
       if (mode === 'in') await signIn(email.trim(), pw);
       else if (mode === 'up') { if ((await signUp(email.trim(), pw)) === 'confirm') go('verify'); }
-      else if (mode === 'verify') await verifySignup(email.trim(), code);
+      else if (mode === 'verify') await verifySignup(email.trim(), code, pw);
       else { await resetPassword(email.trim()); setMsg({ ok: t.authResetSent }); }
     } catch (err) {
       // Signing in to an account that was never confirmed: send a fresh code and ask for it.

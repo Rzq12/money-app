@@ -21,6 +21,20 @@ class FakePostgrest {
   /// The code the sign-up e-mail carries; /auth/v1/verify accepts only this one.
   String signupCode = '172874';
 
+  /// Sign-up addresses not confirmed yet -> their password. The right code, or the link in the
+  /// e-mail ([openSignupLink]), confirms them; each works once.
+  final Map<String, String> unconfirmed = {};
+
+  /// Passwords set at sign-up; other addresses sign in with any password.
+  final Map<String, String> passwords = {};
+
+  void openSignupLink(String email) {
+    unconfirmed.remove(email);
+    _usedCodes.add(email);
+  }
+
+  final Set<String> _usedCodes = {};
+
   /// Access tokens the server rejects with 401 (a refresh issues a new one).
   final Set<String> revoked = {};
   int _refreshes = 0;
@@ -72,7 +86,11 @@ class FakePostgrest {
     requests.add(req);
     final path = req.url.path;
     if (path == '/auth/v1/token' && req.url.queryParameters['grant_type'] == 'password') {
-      final email = (jsonDecode(req.body) as Map)['email'] as String;
+      final b = jsonDecode(req.body) as Map;
+      final email = b['email'] as String;
+      // As GoTrue: the password is checked before the confirmation.
+      if ((passwords[email] ?? b['password']) != b['password']) return _json(400, {'code': 400, 'error_code': 'invalid_credentials', 'msg': 'Invalid login credentials'});
+      if (unconfirmed.containsKey(email)) return _json(400, {'code': 400, 'error_code': 'email_not_confirmed', 'msg': 'Email not confirmed'});
       return _json(200, {'access_token': email, 'refresh_token': 'r-$email', 'expires_in': 3600, 'user': {'id': email, 'email': email}});
     }
     if (path == '/auth/v1/token' && req.url.queryParameters['grant_type'] == 'refresh_token') {
@@ -82,9 +100,14 @@ class FakePostgrest {
     }
     if (path == '/auth/v1/verify') {
       final b = jsonDecode(req.body) as Map;
-      if (b['token'] != signupCode) return _json(403, {'code': 403, 'error_code': 'otp_expired', 'msg': 'Token has expired or is invalid'});
+      if (b['token'] != signupCode || _usedCodes.contains(b['email'])) return _json(403, {'code': 403, 'error_code': 'otp_expired', 'msg': 'Token has expired or is invalid'});
       final email = b['email'] as String;
+      openSignupLink(email);
       return _json(200, {'access_token': email, 'refresh_token': 'r-$email', 'expires_in': 3600, 'user': {'id': email, 'email': email}});
+    }
+    if (path == '/auth/v1/signup') {
+      final b = jsonDecode(req.body) as Map;
+      passwords[b['email'] as String] = unconfirmed[b['email'] as String] = b['password'] as String;
     }
     if (path.startsWith('/auth/')) return _json(200, {});
     if (!path.startsWith('/rest/v1/')) return _json(404, {'message': 'not found'});

@@ -78,7 +78,9 @@ function fromRow(row, spec, kind) {
 function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; } }
 let cfg = { session: null, owner: null, cursors: {}, lastSync: null, settingsAt: 0, settingsDirty: false, ...loadCfg() };
 let status = { phase: cfg.session ? 'idle' : 'off', error: '', pending: store.dirtyIds().length };
-let link = null; // what a password reset link brought: its session, { expired: true }, or nothing
+// What a link from an e-mail brought: the session of a password reset or sign-up link, or { expired: true }.
+// `verified` ('now' or 'before') is an e-mail address just confirmed, by the link or by the code.
+let link = null;
 let snap = { cfg, status, link };
 const listeners = new Set();
 const saveCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
@@ -119,14 +121,15 @@ function adoptOwner(userId) {
   cfg = { ...cfg, owner: userId, cursors: {}, lastSync: null, settingsAt: 0, settingsDirty: false };
   saveCfg();
 }
-async function afterSignIn(d) {
-  setLink(null); keepSession(d); adoptOwner(d.user.id); emit();
+async function afterSignIn(d, next = null) {
+  setLink(next); keepSession(d); adoptOwner(d.user.id); emit();
   await api('/rest/v1/rpc/seed_user', { method: 'POST', body: {} }).catch(() => {});
   await syncNow();
 }
 
+const passwordGrant = (email, password) => api('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: { email, password } });
 export async function signIn(email, password) {
-  await afterSignIn(await api('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: { email, password } }));
+  await afterSignIn(await passwordGrant(email, password));
 }
 // Returns 'confirm' when the project requires e-mail confirmation before the first sign-in.
 export async function signUp(email, password) {
@@ -135,9 +138,20 @@ export async function signUp(email, password) {
   await afterSignIn(d);
   return 'ok';
 }
-// Confirms a new account with the code from the sign-up e-mail, then signs in.
-export async function verifySignup(email, code) {
-  await afterSignIn(await api('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'signup', email, token: code } }));
+// Confirms a new account with the code from the sign-up e-mail, then signs in. The server gives one
+// answer for a wrong code, an expired one, one used up by the link in the same e-mail, and an unknown
+// address. The password typed at sign-up tells them apart: it signs in only once the address is
+// confirmed, so only the owner of the account can learn that it is.
+export async function verifySignup(email, code, password) {
+  let d; let verified = 'now';
+  try {
+    d = await api('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'signup', email, token: code } });
+  } catch (rejected) {
+    if (rejected.code !== 'otp_expired') throw rejected;
+    try { d = await passwordGrant(email, password); } catch (e) { throw e.status === 400 ? rejected : e; }
+    verified = 'before';
+  }
+  await afterSignIn(d, { verified, email: d.user.email });
 }
 // Sends the sign-up e-mail (with a new code) again.
 export async function resendSignup(email) {
@@ -147,9 +161,10 @@ export async function resetPassword(email) {
   await api('/auth/v1/recover', { method: 'POST', auth: false, body: { email } });
 }
 
-// ---------- password reset link ----------
-// The link in the reset e-mail goes through the auth server, which sends the browser back to this
-// site with the outcome in the hash: a session good for setting a password (type=recovery), or an error.
+// ---------- links from e-mails ----------
+// The link in a reset or sign-up e-mail goes through the auth server, which sends the browser back to
+// this site with the outcome in the hash: a session (type=recovery, good for setting a password, or
+// type=signup, the address is now confirmed), or an error.
 const LINK_KEY = 'kasku.v2.recovery';
 export const authLink = () => link;
 export function setLink(next) {
@@ -159,18 +174,20 @@ export function setLink(next) {
   try { if (next?.access_token) sessionStorage.setItem(LINK_KEY, JSON.stringify(next)); else sessionStorage.removeItem(LINK_KEY); } catch { /* a reload then needs a new link */ }
   emit();
 }
-function emailOf(token) {
-  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch { return ''; }
+function claimsOf(token) {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {}; } catch { return {}; }
 }
 function takeLink() {
   const p = new URLSearchParams(location.hash.slice(1));
-  const token = p.get('type') === 'recovery' && p.get('access_token');
+  const type = p.get('type');
+  const token = (type === 'recovery' || type === 'signup') && p.get('access_token');
   if (!token && !p.get('error_code')) return;
   // The tokens leave the address bar and the history at once.
   history.replaceState(null, '', location.pathname + location.search);
-  setLink(token
-    ? { access_token: token, refresh_token: p.get('refresh_token'), expires_at: Number(p.get('expires_at')) * 1000 || Date.now() + 3600_000, email: emailOf(token) }
-    : { expired: true });
+  if (!token) return setLink({ expired: true });
+  const { email = '', sub } = claimsOf(token);
+  const session = { access_token: token, refresh_token: p.get('refresh_token'), expires_at: Number(p.get('expires_at')) * 1000 || Date.now() + 3600_000, email };
+  setLink(type === 'signup' ? { ...session, verified: 'now', userId: sub } : session);
 }
 if (typeof location !== 'undefined') {
   try { link = JSON.parse(sessionStorage.getItem(LINK_KEY)); } catch { /* no link waiting */ }
@@ -193,6 +210,21 @@ export async function setNewPassword(password) {
   if (cfg.session && cfg.session.user.id !== user.id) return 'other';
   await afterSignIn({ ...from, expires_in: (from.expires_at - Date.now()) / 1000, user });
   return 'ok';
+}
+// Leaves the "e-mail verified" message. After a sign-up link this signs in with the link's session,
+// unless an account is signed in here already: it stays, as in setNewPassword. The server checks the
+// token first, since a made-up link must not replace the data on this device.
+export async function openVerified() {
+  const from = link;
+  if (!from.access_token || cfg.session) return setLink(null);
+  let user;
+  try {
+    user = await api('/auth/v1/user', { auth: false, headers: { Authorization: `Bearer ${from.access_token}` } });
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) return setLink(null); // too old: the password signs in
+    throw e;
+  }
+  await afterSignIn({ ...from, expires_in: (from.expires_at - Date.now()) / 1000, user });
 }
 export async function signOut() {
   await api('/auth/v1/logout', { method: 'POST' }).catch(() => {});
