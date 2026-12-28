@@ -1,0 +1,20 @@
+name: Main branch policy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  source:
+    name: Require dev/staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the source repository and branch
+        if: github.event.pull_request.head.repo.id != github.event.repository.id || github.head_ref != 'dev/staging'
+        run: |
+          echo "::error::Merge changes into this repository's dev/staging branch first."
+          exit 1
+      - run: echo "Source branch verified."
