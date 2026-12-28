@@ -116,7 +116,9 @@ class _KaskuAppState extends State<KaskuApp> {
             theme: buildTheme(dark: dark, accent: widget.store.settings['theme'] as String?),
             home: widget.auth.session == null
                 ? AuthScreen(auth: widget.auth, engine: widget.engine, lang: lang)
-                : HomeShell(store: widget.store, engine: widget.engine, auth: widget.auth),
+                : widget.auth.verified != null
+                    ? VerifiedScreen(auth: widget.auth, lang: lang)
+                    : HomeShell(store: widget.store, engine: widget.engine, auth: widget.auth),
           );
         },
       );

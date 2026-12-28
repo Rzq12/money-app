@@ -69,6 +69,9 @@ class MemorySessionStore implements SessionStore {
   Future<void> save(Session? s) async => saved = s;
 }
 
+/// A new account's address was confirmed by the code just now, or before it (the link in the e-mail).
+enum Verified { now, before }
+
 class Auth extends ChangeNotifier {
   Auth(this._api, this._store, {int Function()? now}) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -78,6 +81,16 @@ class Auth extends ChangeNotifier {
   Session? _session;
 
   Session? get session => _session;
+
+  Verified? _verified;
+
+  /// Set by [verifySignup] until the user has seen the message ([seenVerified]).
+  Verified? get verified => _verified;
+
+  void seenVerified() {
+    _verified = null;
+    notifyListeners();
+  }
 
   /// Reads the saved session; call once at start-up.
   Future<void> load() async {
@@ -99,14 +112,18 @@ class Auth extends ChangeNotifier {
 
   Future<void> _set(Session? s) async {
     _session = s;
+    if (s == null) _verified = null;
     await _store.save(s);
     notifyListeners();
   }
 
   Future<Session> signIn(String email, String password) async {
-    await _keep(await _api.call('/auth/v1/token?grant_type=password', method: 'POST', auth: false, body: {'email': email, 'password': password}));
+    await _keep(await _passwordGrant(email, password));
     return _session!;
   }
+
+  Future<Object?> _passwordGrant(String email, String password) =>
+      _api.call('/auth/v1/token?grant_type=password', method: 'POST', auth: false, body: {'email': email, 'password': password});
 
   /// Returns null when the project requires e-mail confirmation before the first sign-in.
   Future<Session?> signUp(String email, String password) async {
@@ -116,9 +133,26 @@ class Auth extends ChangeNotifier {
     return _session;
   }
 
-  /// Confirms a new account with the code from the sign-up e-mail and signs in.
-  Future<Session> verifySignup(String email, String code) async {
-    await _keep(await _api.call('/auth/v1/verify', method: 'POST', auth: false, body: {'type': 'signup', 'email': email, 'token': code}));
+  /// Confirms a new account with the code from the sign-up e-mail and signs in. The server gives one
+  /// answer for a wrong code, an expired one, one used up by the link in the same e-mail, and an
+  /// unknown address. The password typed at sign-up tells them apart: it signs in only once the
+  /// address is confirmed, so only the owner of the account can learn that it is.
+  Future<Session> verifySignup(String email, String code, String password) async {
+    Object? d;
+    var verified = Verified.now;
+    try {
+      d = await _api.call('/auth/v1/verify', method: 'POST', auth: false, body: {'type': 'signup', 'email': email, 'token': code});
+    } on ApiException catch (rejected) {
+      if (rejected.code != 'otp_expired') rethrow;
+      try {
+        d = await _passwordGrant(email, password);
+      } on ApiException catch (e) {
+        throw e.status == 400 ? rejected : e;
+      }
+      verified = Verified.before;
+    }
+    _verified = verified;
+    await _keep(d);
     return _session!;
   }
 

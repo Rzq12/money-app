@@ -115,7 +115,7 @@ class _AuthScreenState extends State<AuthScreen> {
             await widget.engine.afterSignIn(s);
           }
         case _Mode.verify:
-          await widget.engine.afterSignIn(await widget.auth.verifySignup(email, _code.text));
+          await widget.engine.afterSignIn(await widget.auth.verifySignup(email, _code.text, _password.text));
         case _Mode.reset:
           await widget.auth.recover(email);
           _ok = t('authResetSent');
@@ -207,6 +207,44 @@ class _AuthScreenState extends State<AuthScreen> {
                   if (_mode == _Mode.signIn || _mode == _Mode.reset) TextButton(onPressed: () => _go(_Mode.signUp), child: Text(t('noAccount'))),
                 ]),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Says that a new account's e-mail address is verified, before the ledger opens, as VerifiedScreen
+/// in src/More.jsx. The link in the e-mail opens that web page instead of this one.
+class VerifiedScreen extends StatelessWidget {
+  const VerifiedScreen({super.key, required this.auth, required this.lang});
+  final Auth auth;
+  final String lang;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final before = auth.verified == Verified.before;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(tr(lang, before ? 'verifiedBefore' : 'verifiedNow'), style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 8),
+                    Text(tr(lang, before ? 'verifiedBeforeBody' : 'verifiedNowBody').replaceAll('{email}', auth.session?.email ?? ''), style: theme.textTheme.bodyMedium),
+                  ]),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(key: const Key('openApp'), onPressed: auth.seenVerified, child: Text(tr(lang, 'openApp'))),
+              ]),
             ),
           ),
         ),

@@ -90,19 +90,39 @@ describe('sign-up code', () => {
     };
     return sent;
   };
-  it('verifySignup sends the e-mail code and signs in', async () => {
+  const rejected = [403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }];
+  // The code is rejected; the password sign-in that follows gets [answer].
+  const afterReject = (answer) => (url) => (url.includes('/auth/v1/verify') ? rejected : url.includes('grant_type=password') ? answer : [200, []]);
+  it('verifySignup sends the e-mail code, signs in and says the e-mail is verified', async () => {
     const sent = mockFetch((url) => (url.includes('/auth/v1/verify') ? [200, token] : [200, []]));
-    const { verifySignup } = await import('../src/sync.js');
-    await verifySignup('e@x.id', '172874');
+    const { verifySignup, authLink } = await import('../src/sync.js');
+    await verifySignup('e@x.id', '172874', 'password1');
     const v = sent.find((r) => r.url.includes('/auth/v1/verify'));
     expect(v.body).toEqual({ type: 'signup', email: 'e@x.id', token: '172874' });
+    expect(sent.some((r) => r.url.includes('grant_type=password'))).toBe(false);
     expect(JSON.parse(localStorage.getItem('kasku.v2.sync')).session.user.id).toBe('u1');
+    expect(authLink()).toEqual({ verified: 'now', email: 'e@x.id' });
   });
-  it('a wrong code throws with the server error code and keeps the user signed out', async () => {
-    mockFetch(() => [403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }]);
-    const { verifySignup } = await import('../src/sync.js');
-    await expect(verifySignup('e@x.id', '000000')).rejects.toMatchObject({ status: 403, code: 'otp_expired' });
+  it('a code used up by the link signs in with the password and says it was verified before', async () => {
+    const sent = mockFetch(afterReject([200, token]));
+    const { verifySignup, authLink } = await import('../src/sync.js');
+    await verifySignup('e@x.id', '172874', 'password1');
+    expect(sent.find((r) => r.url.includes('grant_type=password')).body).toEqual({ email: 'e@x.id', password: 'password1' });
+    expect(JSON.parse(localStorage.getItem('kasku.v2.sync')).session.user.id).toBe('u1');
+    expect(authLink()).toEqual({ verified: 'before', email: 'e@x.id' });
+  });
+  // The same answer whether the address is unconfirmed, unknown or someone else's.
+  it.each(['email_not_confirmed', 'invalid_credentials'])('a wrong code stays a wrong code when the password sign-in says %s', async (code) => {
+    mockFetch(afterReject([400, { code: 400, error_code: code, msg: code }]));
+    const { verifySignup, authLink } = await import('../src/sync.js');
+    await expect(verifySignup('e@x.id', '000000', 'password1')).rejects.toMatchObject({ status: 403, code: 'otp_expired' });
     expect(localStorage.getItem('kasku.v2.sync')).toBe(null);
+    expect(authLink()).toBe(null);
+  });
+  it('does not call the code wrong when the password sign-in could not answer', async () => {
+    mockFetch(afterReject([429, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }]));
+    const { verifySignup } = await import('../src/sync.js');
+    await expect(verifySignup('e@x.id', '172874', 'password1')).rejects.toMatchObject({ status: 429 });
   });
   it('resendSignup asks for a new sign-up e-mail', async () => {
     const sent = mockFetch(() => [200, {}]);
@@ -113,7 +133,7 @@ describe('sign-up code', () => {
   });
 });
 
-describe('password reset link', () => {
+describe('links from e-mails', () => {
   // The auth server sends the browser back to the site with the outcome in the hash.
   const claims = Buffer.from(JSON.stringify({ email: 'e@x.id' })).toString('base64url');
   const good = `#access_token=h.${claims}.s&expires_at=4102444800&expires_in=3600&refresh_token=r&token_type=bearer&type=recovery`;
@@ -157,6 +177,44 @@ describe('password reset link', () => {
     const { sync } = await visit(good, () => [403, { error_code: 'bad_jwt', msg: 'invalid JWT' }]);
     await expect(sync.setNewPassword('password-baru')).rejects.toMatchObject({ status: 403 });
     expect(sync.authLink()).toEqual({ expired: true });
+  });
+
+  describe('for a new account', () => {
+    const jwt = `h.${Buffer.from(JSON.stringify({ sub: 'u1', email: 'e@x.id' })).toString('base64url')}.s`;
+    const confirmed = `#access_token=${jwt}&expires_at=4102444800&expires_in=3600&refresh_token=r&token_type=bearer&type=signup`;
+    const other = { owner: 'u2', session: { access_token: 'a2', refresh_token: 'r2', expires_at: 4e12, user: { id: 'u2', email: 'two@x.id' } } };
+    const user = (url) => (url.endsWith('/auth/v1/user') ? [200, { id: 'u1', email: 'e@x.id' }] : [200, []]);
+
+    it('says the e-mail is verified, and signs in only when asked to go on', async () => {
+      const { sync, urls, sent } = await visit(confirmed, user);
+      expect(sync.authLink()).toMatchObject({ verified: 'now', email: 'e@x.id', userId: 'u1' });
+      expect(urls).toEqual(['/']);
+      expect(saved()).toBe(null);
+      await sync.openVerified();
+      expect(sent.find((r) => r.url.endsWith('/auth/v1/user'))).toMatchObject({ auth: `Bearer ${jwt}` });
+      expect(saved().session).toMatchObject({ access_token: jwt, refresh_token: 'r', user: { id: 'u1', email: 'e@x.id' } });
+      expect(sync.authLink()).toBe(null);
+    });
+    it('keeps another signed-in account', async () => {
+      localStorage.setItem('kasku.v2.sync', JSON.stringify(other));
+      const { sync, sent } = await visit(confirmed, user);
+      await sync.openVerified();
+      expect(sent.some((r) => r.url.endsWith('/auth/v1/user'))).toBe(false);
+      expect(saved().session.user.id).toBe('u2');
+      expect(sync.authLink()).toBe(null);
+    });
+    it('goes to the sign-in screen, with local data untouched, when the server refuses its token', async () => {
+      localStorage.setItem('kasku.v2.sync', JSON.stringify({ ...other, session: null }));
+      const { sync } = await visit(confirmed, () => [403, { error_code: 'bad_jwt', msg: 'invalid JWT' }]);
+      await sync.openVerified();
+      expect(sync.authLink()).toBe(null);
+      expect(saved()).toMatchObject({ owner: 'u2', session: null });
+    });
+    it('stays on the message when the server cannot be reached', async () => {
+      const { sync } = await visit(confirmed, () => { throw new TypeError('Failed to fetch'); });
+      await expect(sync.openVerified()).rejects.toThrow('Failed to fetch');
+      expect(sync.authLink()).toMatchObject({ verified: 'now' });
+    });
   });
   it('leaves the app\'s own addresses alone', async () => {
     const { sync, urls } = await visit('#/pengaturan?tab=dompet');

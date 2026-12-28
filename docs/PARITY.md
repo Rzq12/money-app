@@ -8,7 +8,7 @@ Status: ✅ same on both · 🟡 partly on mobile · ❌ web only · 📱 mobile
 
 | # | Feature (web source) | Web | Mobile | Gap on mobile |
 |---|---|---|---|---|
-| 1 | Sign in, sign up with the e-mail code, reset password (`More.jsx` AuthScreen) | ✅ | ✅ | The link in the reset e-mail opens the web app, which asks for the new password (`NewPasswordScreen`), also when the reset was asked for on the phone. |
+| 1 | Sign in, sign up with the e-mail code, reset password (`More.jsx` AuthScreen), "e-mail verified" message (`VerifiedScreen`) | ✅ | ✅ | Links in e-mails open the web app, also when they were asked for on the phone: the reset link asks for the new password (`NewPasswordScreen`), the sign-up link says the e-mail is verified. Typing the code on the phone after that says it was verified already. |
 | 2 | Sync with Supabase, sync badge (`sync.js`) | ✅ | ✅ | — |
 | 3 | Account cards, which cards the ledger shows, net assets, hide balances (`Wallet.jsx`) | ✅ | ✅ | — |
 | 4 | Account detail (`Wallet.jsx` AccountDetail) | ✅ | ✅ | — |
